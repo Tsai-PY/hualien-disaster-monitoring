@@ -12,16 +12,24 @@ const EPSG_3826_DEF =
 
 function initProjections() {
   if (typeof globalThis.proj4 !== 'undefined') {
-    globalThis.proj4.defs('EPSG:3826', EPSG_3826_DEF);
-    globalThis.proj4.defs('EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs');
+    if (!globalThis.proj4.defs('EPSG:3826')) {
+      globalThis.proj4.defs('EPSG:3826', EPSG_3826_DEF);
+    }
+    if (!globalThis.proj4.defs('EPSG:4326')) {
+      globalThis.proj4.defs('EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs');
+    }
   }
 }
+
+// 載入模組時立即註冊 EPSG:3826，避免其他模組頂層呼叫座標轉換時拋出 unknown projection 錯誤
+initProjections();
 
 /**
  * WGS84 (lat, lng) -> TWD97 EPSG:3826 (E, N in meters)
  */
 function wgs84ToTwd97(lat, lng) {
   if (typeof globalThis.proj4 !== 'undefined') {
+    initProjections();
     const [e, n] = globalThis.proj4('EPSG:4326', 'EPSG:3826', [lng, lat]);
     return { e: Math.round(e * 10) / 10, n: Math.round(n * 10) / 10 };
   }
@@ -67,6 +75,7 @@ function wgs84ToTwd97(lat, lng) {
  */
 function twd97ToWgs84(e, n) {
   if (typeof globalThis.proj4 !== 'undefined') {
+    initProjections();
     const [lng, lat] = globalThis.proj4('EPSG:3826', 'EPSG:4326', [e, n]);
     return { lat, lng };
   }
@@ -1704,6 +1713,18 @@ function initMap() {
 
   activeBaseLayer = baseLayers.EMAP2.addTo(map);
 
+  // 若 TGOS/NLSC 圖磚因網路環境受阻，自動提示並切換備援底圖
+  let tileErrorCount = 0;
+  baseLayers.EMAP2.on('tileerror', () => {
+    tileErrorCount += 1;
+    if (tileErrorCount === 6 && activeBaseLayer === baseLayers.EMAP2) {
+      map.removeLayer(activeBaseLayer);
+      activeBaseLayer = baseLayers.OSM.addTo(map);
+      const sel = document.getElementById('basemap-select');
+      if (sel) sel.value = 'OSM';
+    }
+  });
+
   // 建立業務圖層群組（維持渲染順序：橘黃撤離區在下 -> 紅色淹水區在上 -> 設施標記在最上）
   layerGroups = {
     evac: L.layerGroup().addTo(map),
@@ -2387,13 +2408,19 @@ function startClock() {
 }
 
 // 啟動系統
-document.addEventListener('DOMContentLoaded', () => {
+function bootstrap() {
   initMap();
   bindEvents();
   syncSimInputsToUi();
   startClock();
   loadLiveRainfall();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+  bootstrap();
+}
 
 
 })();

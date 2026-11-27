@@ -107,6 +107,18 @@ function initMap() {
 
   activeBaseLayer = baseLayers.EMAP2.addTo(map);
 
+  // 若 TGOS/NLSC 圖磚因網路環境受阻，自動提示並切換備援底圖
+  let tileErrorCount = 0;
+  baseLayers.EMAP2.on('tileerror', () => {
+    tileErrorCount += 1;
+    if (tileErrorCount === 6 && activeBaseLayer === baseLayers.EMAP2) {
+      map.removeLayer(activeBaseLayer);
+      activeBaseLayer = baseLayers.OSM.addTo(map);
+      const sel = document.getElementById('basemap-select');
+      if (sel) sel.value = 'OSM';
+    }
+  });
+
   // 建立業務圖層群組（維持渲染順序：橘黃撤離區在下 -> 紅色淹水區在上 -> 設施標記在最上）
   layerGroups = {
     evac: L.layerGroup().addTo(map),
@@ -790,10 +802,16 @@ function startClock() {
 }
 
 // 啟動系統
-document.addEventListener('DOMContentLoaded', () => {
+function bootstrap() {
   initMap();
   bindEvents();
   syncSimInputsToUi();
   startClock();
   loadLiveRainfall();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+  bootstrap();
+}

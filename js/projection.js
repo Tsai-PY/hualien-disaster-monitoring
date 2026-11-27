@@ -8,16 +8,24 @@ export const EPSG_3826_DEF =
 
 export function initProjections() {
   if (typeof globalThis.proj4 !== 'undefined') {
-    globalThis.proj4.defs('EPSG:3826', EPSG_3826_DEF);
-    globalThis.proj4.defs('EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs');
+    if (!globalThis.proj4.defs('EPSG:3826')) {
+      globalThis.proj4.defs('EPSG:3826', EPSG_3826_DEF);
+    }
+    if (!globalThis.proj4.defs('EPSG:4326')) {
+      globalThis.proj4.defs('EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs');
+    }
   }
 }
+
+// 載入模組時立即註冊 EPSG:3826，避免其他模組頂層呼叫座標轉換時拋出 unknown projection 錯誤
+initProjections();
 
 /**
  * WGS84 (lat, lng) -> TWD97 EPSG:3826 (E, N in meters)
  */
 export function wgs84ToTwd97(lat, lng) {
   if (typeof globalThis.proj4 !== 'undefined') {
+    initProjections();
     const [e, n] = globalThis.proj4('EPSG:4326', 'EPSG:3826', [lng, lat]);
     return { e: Math.round(e * 10) / 10, n: Math.round(n * 10) / 10 };
   }
@@ -63,6 +71,7 @@ export function wgs84ToTwd97(lat, lng) {
  */
 export function twd97ToWgs84(e, n) {
   if (typeof globalThis.proj4 !== 'undefined') {
+    initProjections();
     const [lng, lat] = globalThis.proj4('EPSG:3826', 'EPSG:4326', [e, n]);
     return { lat, lng };
   }
