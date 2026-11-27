@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高雄市防災監控系統｜TWD97 GIS 淹水預警平台</title>
+
+  <!-- Leaflet 1.9.4 -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- Proj4js (TWD97 EPSG:3826 <-> WGS84) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.min.js"></script>
+
+  <!-- Chart.js 4.4.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 頂部防災應變指揮列 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+          <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">高雄市防災監控系統</h1>
+        <p class="brand-subtitle">Kaohsiung Flood &amp; Disaster Command GIS · TWD97 (EPSG:3826) · 15m DEM</p>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="mode-switch" role="group" aria-label="資料模式切換">
+        <button id="btn-mode-live" class="mode-btn active" type="button">
+          <span class="dot-live"></span> 氣象署即時連線
+        </button>
+        <button id="btn-mode-sim" class="mode-btn" type="button">
+          <span class="dot-sim"></span> 降雨淹水模擬
+        </button>
+      </div>
+      <div id="global-alert-pill" class="alert-pill">
+        <span class="alert-dot"></span>
+        <span id="global-alert-text">載入中...</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="clock-box">
+        <div id="live-clock" class="mono-val">--:--:--</div>
+        <div id="data-source-badge" class="source-caption">資料同步中</div>
+      </div>
+      <button id="btn-cwa-config" class="header-action-btn" type="button" title="設定中央氣象署 Open Data API 授權碼">
+        氣象署 API
+      </button>
+      <button id="btn-model-info" class="header-action-btn" type="button" title="檢視台灣淹水預估模式與 15m DEM 參數">
+        模式說明
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區：左側防災儀表板 + 右側 TGOS/NLSC WebGIS -->
+  <main class="workspace">
+    <!-- 左側：防災儀表板 -->
+    <aside class="dashboard-panel" aria-label="高雄市防災儀表板">
+      <!-- 模擬控制面板 (切換模擬模式時展開，亦可快速展開) -->
+      <section id="sim-panel" class="card sim-card hidden" aria-label="降雨量模擬控制面板">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon sim">SIM</span>
+            <h2>降雨量與淹水模擬設定</h2>
+          </div>
+          <button id="btn-reset-sim" class="mini-btn" type="button">重設預設</button>
+        </div>
+
+        <div class="preset-row" id="preset-buttons" aria-label="台灣防災模擬情境快選"></div>
+
+        <div class="sim-controls-grid">
+          <label class="slider-field">
+            <div class="slider-label">
+              <span>即時時雨量</span>
+              <strong class="mono-val"><span id="val-sim-1h">88</span> mm/hr</strong>
+            </div>
+            <input id="input-sim-1h" type="range" min="0" max="200" step="1" value="88" />
+          </label>
+
+          <label class="slider-field">
+            <div class="slider-label">
+              <span>24小時累積雨量</span>
+              <strong class="mono-val"><span id="val-sim-24h">320</span> mm</strong>
+            </div>
+            <input id="input-sim-24h" type="range" min="0" max="1000" step="5" value="320" />
+          </label>
+
+          <label class="slider-field">
+            <div class="slider-label">
+              <span>未來24小時預估雨量</span>
+              <strong class="mono-val"><span id="val-sim-fc">280</span> mm</strong>
+            </div>
+            <input id="input-sim-fc" type="range" min="0" max="1000" step="5" value="280" />
+          </label>
+
+          <div class="sim-two-col">
+            <label class="slider-field">
+              <div class="slider-label">
+                <span>外海潮位/暴潮</span>
+                <strong class="mono-val">+<span id="val-sim-tide">1.0</span> m</strong>
+              </div>
+              <input id="input-sim-tide" type="range" min="0" max="2.2" step="0.1" value="1.0" />
+            </label>
+
+            <label class="slider-field">
+              <div class="slider-label">
+                <span>抽水站整體效能</span>
+                <strong class="mono-val"><span id="val-sim-pump">95</span>%</strong>
+              </div>
+              <input id="input-sim-pump" type="range" min="0" max="100" step="5" value="95" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- (1) 雨量監控：即時雨量、24小時累積雨量、未來24小時預估雨量 -->
+      <section class="card" aria-label="雨量監控資訊">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon rain">01</span>
+            <h2>雨量監控與未來 24h 預估</h2>
+          </div>
+          <button id="btn-sync-cwa" class="mini-btn" type="button" title="重新抓取氣象署即時雨量">
+            ↻ 同步
+          </button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <span class="kpi-label">最大時雨量</span>
+            <div class="kpi-value mono-val text-sky" id="kpi-max-1h">--</div>
+            <span class="kpi-unit">mm/hr · <span id="kpi-max-1h-station">--</span></span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">24小時累積雨量</span>
+            <div class="kpi-value mono-val text-amber" id="kpi-max-24h">--</div>
+            <span class="kpi-unit">mm · 全市均 <span id="kpi-avg-24h">--</span></span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">未來24h預估雨量</span>
+            <div class="kpi-value mono-val text-orange" id="kpi-max-fc">--</div>
+            <span class="kpi-unit">mm · 全市均 <span id="kpi-avg-fc">--</span></span>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas id="rainfall-chart" height="135"></canvas>
+        </div>
+
+        <details class="station-details">
+          <summary>各行政區即時雨量測站明細 (<span id="station-count">0</span> 站)</summary>
+          <div id="station-list" class="compact-list"></div>
+        </details>
+      </section>
+
+      <!-- (3) 目前已淹水區域（紅色顯示） -->
+      <section class="card card-flood" aria-label="目前已淹水區域">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon flood">03</span>
+            <h2>目前已淹水區域（紅色警戒）</h2>
+          </div>
+          <span class="count-pill red" id="flooded-count-pill">0 處</span>
+        </div>
+        <div class="summary-strip red-strip">
+          <span>總淹水面積：<strong class="mono-val" id="summary-flood-area">0.0</strong> 公頃</span>
+          <span>最大水深：<strong class="mono-val" id="summary-max-depth">0</strong> cm</span>
+        </div>
+        <div id="flooded-zone-list" class="zone-list"></div>
+      </section>
+
+      <!-- (4) 建議撤離區域（橘黃色顯示） -->
+      <section class="card card-evac" aria-label="建議撤離區域">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon evac">04</span>
+            <h2>建議撤離區域（橘黃色警示）</h2>
+          </div>
+          <span class="count-pill amber" id="evac-count-pill">0 處</span>
+        </div>
+        <div class="summary-strip amber-strip">
+          <span>建議撤離影響人口：<strong class="mono-val" id="summary-evac-people">0</strong> 人</span>
+          <span>判釋依據：15m DEM + 未來24h</span>
+        </div>
+        <div id="evac-zone-list" class="zone-list"></div>
+      </section>
+
+      <!-- (2) 防洪水門及固定式抽水站運作現況 -->
+      <section class="card" aria-label="防洪水門及固定式抽水站運作現況">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon infra">02</span>
+            <h2>固定式抽水站與防洪水門</h2>
+          </div>
+          <div class="sub-tabs" role="tablist">
+            <button id="tab-pumps" class="sub-tab active" role="tab" aria-selected="true" type="button">
+              抽水站 (<span id="pump-active-count">0</span>)
+            </button>
+            <button id="tab-gates" class="sub-tab" role="tab" aria-selected="false" type="button">
+              防洪水門 (<span id="gate-closed-count">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <div class="summary-strip infra-strip">
+          <span>總抽排量：<strong class="mono-val" id="summary-pump-cms">0.0</strong> CMS</span>
+          <span>防洪關閉水門：<strong class="mono-val" id="summary-closed-gates">0</strong> 座</span>
+        </div>
+
+        <div id="pump-list" class="infra-list"></div>
+        <div id="gate-list" class="infra-list hidden"></div>
+      </section>
+    </aside>
+
+    <!-- 右側：TGOS/NLSC WebGIS 即時淹水展示平台 -->
+    <section class="map-section" aria-label="地理資訊淹水展示平台">
+      <div id="map" class="gis-map"></div>
+
+      <!-- 地圖左上角：TWD97 (EPSG:3826) 快速定位與底圖切換列 -->
+      <div class="map-toolbar-top">
+        <div class="toolbar-group">
+          <label for="basemap-select" class="toolbar-label">TGOS / NLSC 底圖</label>
+          <select id="basemap-select" class="toolbar-select">
+            <option value="EMAP2" selected>臺灣通用電子地圖 (灰階防汛)</option>
+            <option value="EMAP">臺灣通用電子地圖 (標準彩色)</option>
+            <option value="PHOTO2">TGOS / NLSC 正射影像航照</option>
+            <option value="EMAP5">臺灣通用電子地圖 (含等高線)</option>
+            <option value="OSM">OpenStreetMap 備援底圖</option>
+          </select>
+        </div>
+
+        <form id="twd97-jump-form" class="toolbar-group twd97-search" title="輸入 TWD97 (EPSG:3826) E, N 座標快速定位">
+          <span class="toolbar-label">EPSG:3826</span>
+          <input id="jump-e" type="number" placeholder="E (如 181000)" value="181000" aria-label="TWD97 東距 E" />
+          <input id="jump-n" type="number" placeholder="N (如 2506200)" value="2506200" aria-label="TWD97 北距 N" />
+          <button type="submit" class="toolbar-btn">定位</button>
+        </form>
+
+        <button id="btn-fit-kaohsiung" class="toolbar-btn secondary" type="button" title="回到大高雄全覽視角">
+          全覽高雄
+        </button>
+      </div>
+
+      <!-- 地圖右上角：圖層控制面板 -->
+      <div class="map-layer-panel">
+        <div class="panel-mini-title">圖層開關</div>
+        <label class="layer-toggle">
+          <input type="checkbox" id="toggle-flood" checked />
+          <span class="swatch swatch-red"></span> 已淹水區域 (紅)
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="toggle-evac" checked />
+          <span class="swatch swatch-amber"></span> 建議撤離區 (橘黃)
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="toggle-pumps" checked />
+          <span class="swatch swatch-blue"></span> 固定式抽水站
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="toggle-gates" checked />
+          <span class="swatch swatch-purple"></span> 防洪水門
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="toggle-rain" checked />
+          <span class="swatch swatch-cyan"></span> 氣象署雨量站
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="toggle-grid" checked />
+          <span class="swatch swatch-grid"></span> TWD97 公里格網
+        </label>
+      </div>
+
+      <!-- 地圖左下角：淹水深度與撤離圖例 -->
+      <div class="map-legend">
+        <div class="legend-title">淹水與撤離警戒圖例 (15m DEM)</div>
+        <div class="legend-items">
+          <div class="legend-item"><span class="leg-box depth-1"></span> 15–30 cm (輕度積水)</div>
+          <div class="legend-item"><span class="leg-box depth-2"></span> 30–50 cm (中度淹水)</div>
+          <div class="legend-item"><span class="leg-box depth-3"></span> 50–100 cm (嚴重淹水)</div>
+          <div class="legend-item"><span class="leg-box depth-4"></span> &gt;100 cm (極危深水)</div>
+          <div class="legend-item"><span class="leg-box evac-box"></span> 橘黃色：建議撤離區域</div>
+        </div>
+      </div>
+
+      <!-- 地圖底部 HUD：即時游標 TWD97 (EPSG:3826) + 15m DEM 高程 + 預估水深 -->
+      <div class="map-coord-hud" aria-live="polite">
+        <div class="hud-cell">
+          <span class="hud-k">座標系</span>
+          <strong class="mono-val text-sky">TWD97 / EPSG:3826</strong>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">游標座標</span>
+          <strong id="hud-twd97" class="mono-val">E 178,227 / N 2,503,044</strong>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">15m 高程</span>
+          <strong id="hud-elev" class="mono-val">-- m</strong>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">即時推估雨量</span>
+          <strong id="hud-rain" class="mono-val">-- mm/hr</strong>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">推估水深</span>
+          <strong id="hud-depth" class="mono-val">0 cm</strong>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 對話框 1：中央氣象署 Open Data API 設定 -->
+  <dialog id="dialog-cwa" class="modal-dialog">
+    <form method="dialog" class="modal-box">
+      <div class="modal-header">
+        <h3>中央氣象署 Open Data 即時雨量連線設定</h3>
+        <button class="modal-close" value="cancel" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          本系統直接對接中央氣象署開放資料平臺 <code>O-A0002-001</code>（自動雨量站即時資料，每 10 分鐘更新）。
+          請至 <a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">opendata.cwa.gov.tw</a> 免費註冊取得授權碼（Authorization Key）並貼上於下方：
+        </p>
+        <label class="field-label" for="cwa-api-key-input">CWA API 授權碼 (Authorization Key)</label>
+        <input
+          id="cwa-api-key-input"
+          type="text"
+          class="text-input mono-val"
+          placeholder="例如：CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
+          autocomplete="off"
+        />
+        <p class="modal-hint">
+          授權碼僅儲存在您的瀏覽器本機 <code>localStorage</code> 中；若留空將自動使用內建高雄市豪雨監控展示資料。
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-clear-cwa-key" type="button" class="btn-secondary">清除金鑰</button>
+        <button id="btn-save-cwa-key" type="button" class="btn-primary">儲存並立即連線</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 對話框 2：台灣淹水預估模式與 15m DEM 參數說明 -->
+  <dialog id="dialog-model" class="modal-dialog">
+    <form method="dialog" class="modal-box modal-wide">
+      <div class="modal-header">
+        <h3>高雄市淹水預估模式與地理空間架構說明</h3>
+        <button class="modal-close" value="cancel" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body model-doc">
+        <div class="doc-grid">
+          <div class="doc-block">
+            <h4>1. 座標系統 (TWD97 / EPSG:3826)</h4>
+            <p>
+              全平台採用台灣本島標準二度分帶投影 <code>EPSG:3826</code>（中央經線 121°E、GRS80 橢球），
+              透過 <code>Proj4js</code> 進行即時空間運算、站點距離量測、IDW 雨量內插與公里格網繪製。
+            </p>
+          </div>
+          <div class="doc-block">
+            <h4>2. TGOS / 國土測繪中心線上底圖</h4>
+            <p>
+              串接內政部國土測繪中心 (NLSC / TGOS) WMTS 圖磚服務，提供臺灣通用電子地圖 (<code>EMAP</code>)、
+              灰階防汛底圖 (<code>EMAP2</code>)、正射影像航照 (<code>PHOTO2</code>) 與等高線圖 (<code>EMAP5</code>)。
+            </p>
+          </div>
+          <div class="doc-block">
+            <h4>3. 15m 數值高程模型 (DEM)</h4>
+            <p>
+              整合線上 Terrarium 高程圖磚（與 Google Earth SRTM/ALOS 地形同源）及高雄市 15m 微地形精校模型，
+              涵蓋愛河/寶珠溝、柴山腳、曹公新圳、典寶溪及旗津/永安/茄萣沿海低窪地形。
+            </p>
+          </div>
+          <div class="doc-block">
+            <h4>4. 台灣防災淹水預估模式 (參考 SOBEK / NCDR)</h4>
+            <p>
+              參考經濟部水利署 <strong>SOBEK 2D 淹水潛勢模式</strong> 與國家災害防救科技中心 (NCDR) 都會內水預警架構：
+              採 <strong>IDW 空間雨量內插 → SCS-CN 有效逕流 → 下水道與抽水站 (CMS) 抽排扣除 → 外海潮位頂托 → 15m DEM 蓄水深演算</strong>。
+              水深 ≥ 15 cm 標示為<span class="text-red">紅色已淹水區</span>；結合未來 24 小時預估雨量與低窪擴散標示為<span class="text-amber">橘黃色建議撤離區</span>。
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" value="ok">瞭解並返回監控</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
