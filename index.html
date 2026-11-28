@@ -267,6 +267,10 @@
       <div class="map-layer-panel">
         <div class="panel-mini-title">圖層開關</div>
         <label class="layer-toggle">
+          <input type="checkbox" id="toggle-rivers" checked />
+          <span class="swatch swatch-river"></span> 花蓮河川及水系
+        </label>
+        <label class="layer-toggle">
           <input type="checkbox" id="toggle-flood" checked />
           <span class="swatch swatch-red"></span> 已淹水區域 (紅)
         </label>
@@ -301,6 +305,8 @@
           <div class="legend-item"><span class="leg-box depth-3"></span> 50–100 cm (嚴重淹水)</div>
           <div class="legend-item"><span class="leg-box depth-4"></span> &gt;100 cm (極危深水)</div>
           <div class="legend-item"><span class="leg-box evac-box"></span> 橘黃色：建議撤離區域</div>
+          <div class="legend-item"><span class="leg-line river-major"></span> 中央管河川幹線／支流</div>
+          <div class="legend-item"><span class="leg-line river-county"></span> 縣管河川／市區水系</div>
         </div>
       </div>
 

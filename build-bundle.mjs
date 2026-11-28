@@ -7,6 +7,7 @@ const jsDir = path.join(__dirname, 'js');
 const files = [
   'projection.js',
   'hualien-boundary.js',
+  'hualien-rivers.js',
   'kaohsiung-data.js',
   'flood-engine.js',
   'cwa-api.js',

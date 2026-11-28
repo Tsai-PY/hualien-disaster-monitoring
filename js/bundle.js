@@ -203,6 +203,364 @@ const HUALIEN_MAX_BOUNDS = [
 ];
 
 
+// ==================== hualien-rivers.js ====================
+/**
+ * 花蓮縣主要河川及相關水系向量圖層 (WGS84 [lat, lng])
+ * 涵蓋經濟部水利署第九河川分署中央管河川、花蓮縣管河川及市區主要防洪排水水系
+ */
+
+const HUALIEN_RIVERS = [
+  // ==================== 中央管河川（幹線） ====================
+  {
+    id: 'RV-01',
+    name: '和平溪',
+    system: '和平溪水系',
+    category: '中央管河川',
+    tier: 'major',
+    lengthKm: 50.7,
+    towns: '秀林鄉（花蓮宜蘭交界）',
+    hazardNote: '山區強降雨易引發高含砂洪流與橋梁沖刷',
+    coords: [
+      [24.338, 121.520],
+      [24.332, 121.575],
+      [24.324, 121.628],
+      [24.318, 121.682],
+      [24.311, 121.725],
+      [24.306, 121.758],
+    ],
+  },
+  {
+    id: 'RV-02',
+    name: '花蓮溪',
+    system: '花蓮溪水系（主幹）',
+    category: '中央管河川',
+    tier: 'major',
+    lengthKm: 57.3,
+    towns: '光復鄉、鳳林鎮、壽豐鄉、吉安鄉',
+    hazardNote: '中下游縱谷匯流木瓜、壽豐、萬里、馬太鞍四支流，出海口受太平洋潮位頂托',
+    coords: [
+      [23.672, 121.452],
+      [23.715, 121.468],
+      [23.758, 121.488],
+      [23.802, 121.508],
+      [23.848, 121.528],
+      [23.888, 121.548],
+      [23.918, 121.578],
+      [23.932, 121.604],
+    ],
+  },
+  {
+    id: 'RV-03',
+    name: '秀姑巒溪',
+    system: '秀姑巒溪水系（主幹）',
+    category: '中央管河川',
+    tier: 'major',
+    lengthKm: 81.2,
+    towns: '富里鄉、玉里鎮、瑞穗鄉、豐濱鄉',
+    hazardNote: '東部最大水系，玉里至瑞穗縱谷段易受支流洪峰疊加溢淹，下游經奇美切穿海岸山脈出海',
+    coords: [
+      [23.135, 121.235],
+      [23.185, 121.258],
+      [23.245, 121.285],
+      [23.298, 121.308],
+      [23.338, 121.326],
+      [23.392, 121.348],
+      [23.448, 121.368],
+      [23.495, 121.392],
+      [23.492, 121.425],
+      [23.485, 121.462],
+      [23.472, 121.498],
+      [23.465, 121.508],
+    ],
+  },
+
+  // ==================== 中央管河川（主要支流） ====================
+  {
+    id: 'RV-04',
+    name: '木瓜溪',
+    system: '花蓮溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 42.2,
+    towns: '秀林鄉、吉安鄉、壽豐鄉',
+    hazardNote: '上游銅門坡陡流急，仁壽與初英段須防範暴雨洪峰',
+    coords: [
+      [24.002, 121.395],
+      [23.982, 121.445],
+      [23.965, 121.488],
+      [23.945, 121.525],
+      [23.928, 121.558],
+      [23.918, 121.578],
+    ],
+  },
+  {
+    id: 'RV-05',
+    name: '壽豐溪',
+    system: '花蓮溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 37.5,
+    towns: '萬榮鄉、壽豐鄉',
+    hazardNote: '舊稱知亞干溪，溪口與平林段豪雨時河道水位上升迅速',
+    coords: [
+      [23.858, 121.362],
+      [23.842, 121.418],
+      [23.838, 121.465],
+      [23.842, 121.502],
+      [23.848, 121.528],
+    ],
+  },
+  {
+    id: 'RV-06',
+    name: '萬里溪',
+    system: '花蓮溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 53.0,
+    towns: '萬榮鄉、鳳林鎮',
+    hazardNote: '明利與長橋沖積扇低地易受高濁度洪水威脅',
+    coords: [
+      [23.768, 121.325],
+      [23.748, 121.375],
+      [23.732, 121.425],
+      [23.725, 121.458],
+      [23.715, 121.468],
+    ],
+  },
+  {
+    id: 'RV-07',
+    name: '馬太鞍溪',
+    system: '花蓮溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 31.8,
+    towns: '萬榮鄉、光復鄉',
+    hazardNote: '光復大馬與馬太鞍濕地沖積扇低窪區為重點防洪警戒段',
+    coords: [
+      [23.692, 121.318],
+      [23.678, 121.368],
+      [23.674, 121.415],
+      [23.672, 121.452],
+    ],
+  },
+  {
+    id: 'RV-08',
+    name: '拉庫拉庫溪',
+    system: '秀姑巒溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 54.0,
+    towns: '卓溪鄉、玉里鎮',
+    hazardNote: '又稱樂樂溪，為秀姑巒溪最大支流，南安與卓樂段豪雨流量龐大',
+    coords: [
+      [23.345, 121.115],
+      [23.332, 121.168],
+      [23.318, 121.225],
+      [23.315, 121.275],
+      [23.325, 121.318],
+    ],
+  },
+  {
+    id: 'RV-09',
+    name: '紅葉溪',
+    system: '秀姑巒溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 19.6,
+    towns: '萬榮鄉、瑞穗鄉',
+    hazardNote: '瑞美及瑞穗市區匯流口為短延時強降雨易淹水點',
+    coords: [
+      [23.515, 121.298],
+      [23.504, 121.342],
+      [23.495, 121.378],
+      [23.495, 121.392],
+    ],
+  },
+  {
+    id: 'RV-10',
+    name: '富源溪',
+    system: '秀姑巒溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 28.4,
+    towns: '萬榮鄉、瑞穗鄉',
+    hazardNote: '又稱白川，瑞北至富源段須防範山區豪雨暴漲',
+    coords: [
+      [23.605, 121.315],
+      [23.582, 121.355],
+      [23.555, 121.375],
+      [23.518, 121.388],
+      [23.495, 121.392],
+    ],
+  },
+  {
+    id: 'RV-11',
+    name: '豐坪溪',
+    system: '秀姑巒溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 37.2,
+    towns: '卓溪鄉、玉里鎮',
+    hazardNote: '立山至玉里三民匯流口河床寬闊，豪雨期間水位變化快',
+    coords: [
+      [23.458, 121.238],
+      [23.442, 121.288],
+      [23.428, 121.335],
+      [23.418, 121.358],
+    ],
+  },
+  {
+    id: 'RV-12',
+    name: '鱉溪',
+    system: '秀姑巒溪水系',
+    category: '中央管支流',
+    tier: 'tributary',
+    lengthKm: 18.5,
+    towns: '富里鄉',
+    hazardNote: '羅山至明里農聚落低窪區為富里鄉重點防汛水系',
+    coords: [
+      [23.168, 121.325],
+      [23.185, 121.292],
+      [23.204, 121.268],
+      [23.212, 121.262],
+    ],
+  },
+
+  // ==================== 縣管河川與市區重點防洪排水水系 ====================
+  {
+    id: 'RV-13',
+    name: '立霧溪',
+    system: '立霧溪水系（獨立出海）',
+    category: '縣管河川',
+    tier: 'county',
+    lengthKm: 55.0,
+    towns: '秀林鄉、新城鄉',
+    hazardNote: '流經太魯閣峽谷，上游堰塞或豪雨極易造成下游崇德段洪峰驟升',
+    coords: [
+      [24.185, 121.455],
+      [24.182, 121.495],
+      [24.172, 121.545],
+      [24.162, 121.588],
+      [24.155, 121.622],
+      [24.142, 121.652],
+    ],
+  },
+  {
+    id: 'RV-14',
+    name: '三棧溪',
+    system: '三棧溪水系（獨立出海）',
+    category: '縣管河川',
+    tier: 'county',
+    lengthKm: 24.5,
+    towns: '秀林鄉、新城鄉',
+    hazardNote: '三棧聚落至新城康樂出海口，颱風期須防溪水暴漲',
+    coords: [
+      [24.115, 121.535],
+      [24.102, 121.575],
+      [24.095, 121.615],
+      [24.092, 121.642],
+    ],
+  },
+  {
+    id: 'RV-15',
+    name: '美崙溪',
+    system: '美崙溪水系（獨立出海）',
+    category: '縣管河川',
+    tier: 'county',
+    lengthKm: 16.5,
+    towns: '秀林鄉、花蓮市',
+    hazardNote: '貫穿花蓮市區核心防洪河川，沿線配置萬壽、國盛、國強抽水站與美崙溪口水門',
+    coords: [
+      [24.018, 121.545],
+      [24.002, 121.575],
+      [23.994, 121.594],
+      [23.988, 121.606],
+      [23.985, 121.614],
+      [23.981, 121.618],
+    ],
+  },
+  {
+    id: 'RV-16',
+    name: '吉安溪 (七腳川溪)',
+    system: '吉安溪水系（獨立出海）',
+    category: '縣管河川',
+    tier: 'county',
+    lengthKm: 11.4,
+    towns: '吉安鄉、花蓮市',
+    hazardNote: '流經慶豐、仁里、東昌榮光社區，下游銜接南濱與化仁防潮系統',
+    coords: [
+      [23.982, 121.535],
+      [23.974, 121.562],
+      [23.965, 121.584],
+      [23.960, 121.598],
+      [23.957, 121.608],
+    ],
+  },
+  {
+    id: 'RV-17',
+    name: '三仙溪',
+    system: '北濱區域排水水系',
+    category: '市區重點水系',
+    tier: 'county',
+    lengthKm: 4.8,
+    towns: '花蓮市（美崙／北濱）',
+    hazardNote: '感潮區段逢漲潮與短延時強降雨須啟動三仙溪抽水站',
+    coords: [
+      [24.006, 121.604],
+      [24.001, 121.615],
+      [23.997, 121.625],
+    ],
+  },
+  {
+    id: 'RV-18',
+    name: '須美基溪',
+    system: '新城北埔排水水系',
+    category: '市區重點水系',
+    tier: 'county',
+    lengthKm: 6.2,
+    towns: '新城鄉（北埔／七星潭）',
+    hazardNote: '北埔低窪區主要排水幹線，豪雨期易受下游出水口頂托',
+    coords: [
+      [24.032, 121.585],
+      [24.026, 121.604],
+      [24.022, 121.622],
+    ],
+  },
+  {
+    id: 'RV-19',
+    name: '鳳林溪',
+    system: '花蓮溪水系',
+    category: '縣管支流',
+    tier: 'county',
+    lengthKm: 14.2,
+    towns: '鳳林鎮',
+    hazardNote: '貫穿鳳林市區與鳳信、北林，配置北林防洪水門調節',
+    coords: [
+      [23.752, 121.415],
+      [23.748, 121.445],
+      [23.755, 121.468],
+      [23.758, 121.488],
+    ],
+  },
+  {
+    id: 'RV-20',
+    name: '豐濱溪',
+    system: '海岸山脈獨立水系',
+    category: '縣管河川',
+    tier: 'county',
+    lengthKm: 13.8,
+    towns: '豐濱鄉',
+    hazardNote: '海岸山脈東側獨立出海河川，颱風迎風面短時降雨量極高',
+    coords: [
+      [23.628, 121.472],
+      [23.612, 121.495],
+      [23.600, 121.515],
+      [23.595, 121.524],
+    ],
+  },
+];
+
+
 // ==================== kaohsiung-data.js ====================
 /**
  * 花蓮縣防災監控系統核心地理資料集
@@ -1667,6 +2025,7 @@ function buildHourlyRainSeries(avgRain1h, avgRain24h, avgForecast24h) {
 
 
 
+
 initProjections();
 
 // 應用程式狀態
@@ -1790,8 +2149,9 @@ function initMap() {
   // 初始視角鎖定完整花蓮縣範圍
   map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26] });
 
-  // 建立業務圖層群組（維持渲染順序：橘黃撤離區在下 -> 紅色淹水區在上 -> 設施標記在最上）
+  // 建立業務圖層群組（維持渲染順序：河川水系 -> 橘黃撤離區 -> 紅色淹水區 -> 設施標記）
   layerGroups = {
+    rivers: L.layerGroup().addTo(map),
     evac: L.layerGroup().addTo(map),
     flood: L.layerGroup().addTo(map),
     pumps: L.layerGroup().addTo(map),
@@ -2127,8 +2487,86 @@ function getFloodStyle(depthCm) {
   return { color: '#f87171', fillColor: '#f87171', fillOpacity: 0.44, weight: 1.5 };
 }
 
+function renderRiversLayer() {
+  const L = window.L;
+  if (!layerGroups.rivers) return;
+  layerGroups.rivers.clearLayers();
+
+  for (const rv of HUALIEN_RIVERS) {
+    const midPt = rv.coords[Math.floor(rv.coords.length / 2)];
+    const midTwd97 = wgs84ToTwd97(midPt[0], midPt[1]);
+    const basinRain = state.stations.length
+      ? interpolateRainfallTwd97(midTwd97.e, midTwd97.n, state.stations)
+      : { rain1h: 0, rain24h: 0, forecast24h: 0 };
+
+    const isMajor = rv.tier === 'major';
+    const isTrib = rv.tier === 'tributary';
+    const weight = isMajor ? 4.4 : isTrib ? 3.0 : 2.5;
+    const strokeColor =
+      basinRain.rain1h >= 80 || basinRain.rain24h >= 350
+        ? '#f97316'
+        : isMajor
+        ? '#0284c7'
+        : isTrib
+        ? '#0ea5e9'
+        : '#06b6d4';
+
+    const waterLevelStatus =
+      basinRain.rain1h >= 80 || basinRain.rain24h >= 350
+        ? '<strong class="text-red">高水位警戒（嚴防溢淹）</strong>'
+        : basinRain.rain1h >= 40 || basinRain.rain24h >= 140
+        ? '<strong class="text-amber">水位上升注意</strong>'
+        : '<strong class="text-green">水位正常</strong>';
+
+    const popupHtml = `<div class="popup-card">
+      <h4 style="color:#38bdf8">🌊 ${rv.name}（${rv.category}）</h4>
+      <div class="popup-grid">
+        <span>所屬水系</span><strong>${rv.system}</strong>
+        <span>河川長度</span><strong class="mono-val">${rv.lengthKm} km</strong>
+        <span>流經鄉鎮</span><strong>${rv.towns}</strong>
+        <span>流域即時雨量</span><strong class="mono-val">${basinRain.rain1h.toFixed(1)} mm/h · 24h ${basinRain.rain24h.toFixed(0)} mm</strong>
+        <span>水情研判</span>${waterLevelStatus}
+        <span>防洪重點</span><span>${rv.hazardNote}</span>
+      </div>
+    </div>`;
+
+    // 外層柔光水暈
+    L.polyline(rv.coords, {
+      color: '#7dd3fc',
+      weight: weight + 3.2,
+      opacity: 0.35,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+    }).addTo(layerGroups.rivers);
+
+    // 主河道線段（可點擊檢視水系詳情）
+    L.polyline(rv.coords, {
+      color: strokeColor,
+      weight,
+      opacity: 0.92,
+      lineCap: 'round',
+      lineJoin: 'round',
+    })
+      .bindPopup(popupHtml)
+      .addTo(layerGroups.rivers);
+
+    // 河川名稱標註（中點顯示，不阻擋點擊）
+    L.marker(midPt, {
+      interactive: false,
+      icon: L.divIcon({
+        className: 'river-label',
+        html: `<span>${rv.name}</span>`,
+        iconSize: [76, 18],
+        iconAnchor: [38, 9],
+      }),
+    }).addTo(layerGroups.rivers);
+  }
+}
+
 function renderMapLayers(result) {
   const L = window.L;
+  renderRiversLayer();
   layerGroups.evac.clearLayers();
   layerGroups.flood.clearLayers();
   layerGroups.pumps.clearLayers();
@@ -2378,6 +2816,7 @@ function bindEvents() {
 
   // 圖層開關
   const toggleMap = {
+    'toggle-rivers': 'rivers',
     'toggle-flood': 'flood',
     'toggle-evac': 'evac',
     'toggle-pumps': 'pumps',

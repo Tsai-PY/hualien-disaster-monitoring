@@ -852,6 +852,7 @@ body {
 .swatch-purple { background: #a855f7; }
 .swatch-cyan { background: #06b6d4; border-radius: 50%; }
 .swatch-grid { border: 1.5px dashed #38bdf8; background: transparent; }
+.swatch-river { background: #0284c7; height: 4px; border-radius: 2px; border: 1px solid #7dd3fc; }
 
 /* 左下圖例 */
 .map-legend {
@@ -899,6 +900,33 @@ body {
 .depth-3 { background: rgba(185, 28, 28, 0.85); border: 1px solid #dc2626; }
 .depth-4 { background: rgba(127, 29, 29, 0.92); border: 1px solid #991b1b; }
 .evac-box { background: rgba(245, 158, 11, 0.35); border: 1.5px dashed #f59e0b; }
+
+.leg-line {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.river-major { background: #0284c7; box-shadow: 0 0 4px #38bdf8; }
+.river-county { background: #06b6d4; }
+
+.river-label {
+  background: transparent;
+  border: none;
+}
+.river-label span {
+  display: inline-block;
+  background: rgba(12, 74, 110, 0.86);
+  color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
 
 /* 底部 TWD97 + 15m DEM 狀態列 */
 .map-coord-hud {
