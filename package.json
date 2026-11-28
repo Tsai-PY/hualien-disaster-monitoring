@@ -1,7 +1,7 @@
 {
-  "name": "kaohsiung-disaster-monitoring",
+  "name": "hualien-disaster-monitoring",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "高雄市防災監控系統 (TWD97 EPSG:3826 + TGOS/NLSC + 15m DEM + 氣象署即時雨量)"
+  "description": "花蓮縣防災監控系統 (TWD97 EPSG:3826 + TGOS/NLSC + 15m DEM + 河川水系 + 土石流預警)"
 }

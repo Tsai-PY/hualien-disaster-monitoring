@@ -3,7 +3,7 @@
 整合 **TWD97 (EPSG:3826)** 座標系統、**內政部國土測繪中心 TGOS / NLSC 線上底圖**、**15m 數值高程模型 (DEM)** 與 **中央氣象署 Open Data (`O-A0002-001`) / 即時氣象觀測** 之花蓮縣防災與淹水即時預警監控平台。
 
 ## 線上展示 (GitHub Pages)
-https://tsai-py.github.io/kaohsiung-disaster-monitoring/
+https://tsai-py.github.io/hualien-disaster-monitoring/
 
 ## 主要功能
 
