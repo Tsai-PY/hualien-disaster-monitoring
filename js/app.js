@@ -11,6 +11,11 @@ import {
   createTwd97GridLayer,
 } from './projection.js';
 import {
+  HUALIEN_BOUNDARY_RINGS,
+  HUALIEN_BOUNDS,
+  HUALIEN_MAX_BOUNDS,
+} from './hualien-boundary.js';
+import {
   PUMPING_STATIONS,
   FLOOD_GATES,
   SIMULATION_PRESETS,
@@ -63,11 +68,13 @@ let jumpMarker = null;
 function initMap() {
   const L = window.L;
   map = L.map('map', {
-    center: [23.972, 121.602], // 花蓮市・吉安鄉核心防洪區 (美崙溪/南濱/吉安溪)
-    zoom: 12,
+    center: [23.73, 121.42], // 花蓮縣中心
+    zoom: 10,
     zoomControl: true,
     maxZoom: 18,
-    minZoom: 8,
+    minZoom: 9,
+    maxBounds: HUALIEN_MAX_BOUNDS,
+    maxBoundsViscosity: 0.95,
   });
 
   // 內政部國土測繪中心 (TGOS / NLSC) 官方 WMTS 圖磚服務
@@ -120,6 +127,37 @@ function initMap() {
     }
   });
 
+  // 僅顯示花蓮縣底圖：建立縣界外深色反遮罩 (Inverse Mask) 與花蓮縣界高亮外框
+  const maskPane = map.createPane('hualienMaskPane');
+  maskPane.style.zIndex = '350';
+  maskPane.style.pointerEvents = 'none';
+
+  const worldOuterRing = [
+    [90, -180],
+    [90, 180],
+    [-90, 180],
+    [-90, -180],
+  ];
+  L.polygon([worldOuterRing, ...HUALIEN_BOUNDARY_RINGS], {
+    pane: 'hualienMaskPane',
+    fillColor: '#0b1120',
+    fillOpacity: 1,
+    stroke: false,
+    interactive: false,
+  }).addTo(map);
+
+  L.polygon(HUALIEN_BOUNDARY_RINGS, {
+    pane: 'hualienMaskPane',
+    color: '#38bdf8',
+    weight: 2.4,
+    opacity: 0.92,
+    fill: false,
+    interactive: false,
+  }).addTo(map);
+
+  // 初始視角鎖定完整花蓮縣範圍
+  map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26] });
+
   // 建立業務圖層群組（維持渲染順序：橘黃撤離區在下 -> 紅色淹水區在上 -> 設施標記在最上）
   layerGroups = {
     evac: L.layerGroup().addTo(map),
@@ -127,7 +165,7 @@ function initMap() {
     pumps: L.layerGroup().addTo(map),
     gates: L.layerGroup().addTo(map),
     rain: L.layerGroup().addTo(map),
-    grid: createTwd97GridLayer(L, map).addTo(map),
+    grid: createTwd97GridLayer(L, map, HUALIEN_BOUNDS).addTo(map),
   };
 
   layerGroups.grid.redraw();
@@ -765,7 +803,7 @@ function bindEvents() {
 
   // 全覽花蓮縣
   document.getElementById('btn-fit-kaohsiung').addEventListener('click', () => {
-    map.flyTo([23.68, 121.46], 10, { duration: 0.7 });
+    map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26], animate: true });
   });
 
   // 氣象署 API 設定對話框

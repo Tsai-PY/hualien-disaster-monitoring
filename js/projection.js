@@ -98,16 +98,22 @@ export function formatTwd97(e, n) {
 }
 
 /**
- * 建立 Leaflet TWD97 (EPSG:3826) 公里格網圖層
+ * 建立 Leaflet TWD97 (EPSG:3826) 公里格網圖層 (可選裁切範圍 clipBounds)
  */
-export function createTwd97GridLayer(L, map) {
+export function createTwd97GridLayer(L, map, clipBounds = null) {
   const gridGroup = L.layerGroup();
 
   function redraw() {
     gridGroup.clearLayers();
     if (!map.hasLayer(gridGroup)) return;
 
-    const bounds = map.getBounds();
+    const mapBounds = map.getBounds();
+    const south = clipBounds ? Math.max(mapBounds.getSouth(), clipBounds[0][0]) : mapBounds.getSouth();
+    const west = clipBounds ? Math.max(mapBounds.getWest(), clipBounds[0][1]) : mapBounds.getWest();
+    const north = clipBounds ? Math.min(mapBounds.getNorth(), clipBounds[1][0]) : mapBounds.getNorth();
+    const east = clipBounds ? Math.min(mapBounds.getEast(), clipBounds[1][1]) : mapBounds.getEast();
+    if (south >= north || west >= east) return;
+
     const zoom = map.getZoom();
     // 依據縮放層級決定格網間距 (公尺)
     let step = 10000; // 10km
@@ -115,8 +121,8 @@ export function createTwd97GridLayer(L, map) {
     else if (zoom >= 12) step = 2000; // 2km
     else if (zoom >= 10) step = 5000; // 5km
 
-    const sw = wgs84ToTwd97(bounds.getSouth(), bounds.getWest());
-    const ne = wgs84ToTwd97(bounds.getNorth(), bounds.getEast());
+    const sw = wgs84ToTwd97(south, west);
+    const ne = wgs84ToTwd97(north, east);
 
     const startE = Math.floor(sw.e / step) * step;
     const endE = Math.ceil(ne.e / step) * step;

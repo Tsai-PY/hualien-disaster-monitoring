@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const jsDir = path.join(__dirname, 'js');
-const files = ['projection.js', 'kaohsiung-data.js', 'flood-engine.js', 'cwa-api.js', 'app.js'];
+const files = [
+  'projection.js',
+  'hualien-boundary.js',
+  'kaohsiung-data.js',
+  'flood-engine.js',
+  'cwa-api.js',
+  'app.js',
+];
 
 let out = '(function () {\n  "use strict";\n\n';
 for (const file of files) {

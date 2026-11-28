@@ -102,16 +102,22 @@ function formatTwd97(e, n) {
 }
 
 /**
- * 建立 Leaflet TWD97 (EPSG:3826) 公里格網圖層
+ * 建立 Leaflet TWD97 (EPSG:3826) 公里格網圖層 (可選裁切範圍 clipBounds)
  */
-function createTwd97GridLayer(L, map) {
+function createTwd97GridLayer(L, map, clipBounds = null) {
   const gridGroup = L.layerGroup();
 
   function redraw() {
     gridGroup.clearLayers();
     if (!map.hasLayer(gridGroup)) return;
 
-    const bounds = map.getBounds();
+    const mapBounds = map.getBounds();
+    const south = clipBounds ? Math.max(mapBounds.getSouth(), clipBounds[0][0]) : mapBounds.getSouth();
+    const west = clipBounds ? Math.max(mapBounds.getWest(), clipBounds[0][1]) : mapBounds.getWest();
+    const north = clipBounds ? Math.min(mapBounds.getNorth(), clipBounds[1][0]) : mapBounds.getNorth();
+    const east = clipBounds ? Math.min(mapBounds.getEast(), clipBounds[1][1]) : mapBounds.getEast();
+    if (south >= north || west >= east) return;
+
     const zoom = map.getZoom();
     // 依據縮放層級決定格網間距 (公尺)
     let step = 10000; // 10km
@@ -119,8 +125,8 @@ function createTwd97GridLayer(L, map) {
     else if (zoom >= 12) step = 2000; // 2km
     else if (zoom >= 10) step = 5000; // 5km
 
-    const sw = wgs84ToTwd97(bounds.getSouth(), bounds.getWest());
-    const ne = wgs84ToTwd97(bounds.getNorth(), bounds.getEast());
+    const sw = wgs84ToTwd97(south, west);
+    const ne = wgs84ToTwd97(north, east);
 
     const startE = Math.floor(sw.e / step) * step;
     const endE = Math.ceil(ne.e / step) * step;
@@ -189,6 +195,25 @@ function createTwd97GridLayer(L, map) {
   gridGroup.redraw = redraw;
   return gridGroup;
 }
+
+
+// ==================== hualien-boundary.js ====================
+/**
+ * 花蓮縣官方行政區界線多邊形 (WGS84 [lat, lng])
+ * 用於地圖縣界遮罩 (僅顯示花蓮縣底圖) 與視角範圍鎖定
+ */
+
+const HUALIEN_BOUNDARY_RINGS = [[[23.296721,121.02807],[23.328613,121.039078],[23.360505,120.986692],[23.41306,121.026172],[23.434621,121.014404],[23.450343,121.046671],[23.472802,121.039078],[23.517271,121.072105],[23.515025,121.13512],[23.585098,121.157138],[23.598125,121.209524],[23.622381,121.22319],[23.709523,121.240273],[23.747704,121.232681],[23.767917,121.206108],[23.906716,121.274438],[23.9705,121.274438],[23.98712,121.260772],[24.058541,121.288484],[24.079204,121.317334],[24.114689,121.326824],[24.134453,121.285067],[24.177126,121.292659],[24.198687,121.339352],[24.223842,121.342388],[24.264268,121.384525],[24.284482,121.386044],[24.321764,121.433116],[24.364886,121.450578],[24.343774,121.490437],[24.334341,121.549657],[24.31323,121.601664],[24.328951,121.59521],[24.338384,121.632412],[24.367132,121.623681],[24.328053,121.706816],[24.314128,121.772869],[24.250344,121.73263],[24.195094,121.663161],[24.127266,121.657846],[24.083695,121.617607],[24.057193,121.617228],[24.010478,121.646458],[23.955228,121.605839],[23.936362,121.610774],[23.862246,121.597488],[23.801606,121.572433],[23.742314,121.5656],[23.718058,121.550416],[23.574767,121.524602],[23.553206,121.510936],[23.490769,121.509038],[23.491668,121.509038],[23.491668,121.511316],[23.490769,121.511316],[23.490769,121.512075],[23.434621,121.495752],[23.437765,121.443745],[23.38566,121.39933],[23.359158,121.422487],[23.300764,121.377692],[23.18128,121.335176],[23.161965,121.318093],[23.126928,121.32151],[23.097282,121.27254],[23.126928,121.255457],[23.146243,121.211422],[23.201044,121.190544],[23.201044,121.140435],[23.220359,121.129806],[23.232936,121.078178],[23.299865,121.039078],[23.296721,121.02807]]];
+
+const HUALIEN_BOUNDS = [
+  [23.09728, 120.98669],
+  [24.36713, 121.77287],
+];
+
+const HUALIEN_MAX_BOUNDS = [
+  [22.97728, 120.80669],
+  [24.48713, 121.95287],
+];
 
 
 // ==================== kaohsiung-data.js ====================
@@ -1654,6 +1679,7 @@ function buildHourlyRainSeries(avgRain1h, avgRain24h, avgForecast24h) {
 
 
 
+
 initProjections();
 
 // 應用程式狀態
@@ -1687,11 +1713,13 @@ let jumpMarker = null;
 function initMap() {
   const L = window.L;
   map = L.map('map', {
-    center: [23.972, 121.602], // 花蓮市・吉安鄉核心防洪區 (美崙溪/南濱/吉安溪)
-    zoom: 12,
+    center: [23.73, 121.42], // 花蓮縣中心
+    zoom: 10,
     zoomControl: true,
     maxZoom: 18,
-    minZoom: 8,
+    minZoom: 9,
+    maxBounds: HUALIEN_MAX_BOUNDS,
+    maxBoundsViscosity: 0.95,
   });
 
   // 內政部國土測繪中心 (TGOS / NLSC) 官方 WMTS 圖磚服務
@@ -1744,6 +1772,37 @@ function initMap() {
     }
   });
 
+  // 僅顯示花蓮縣底圖：建立縣界外深色反遮罩 (Inverse Mask) 與花蓮縣界高亮外框
+  const maskPane = map.createPane('hualienMaskPane');
+  maskPane.style.zIndex = '350';
+  maskPane.style.pointerEvents = 'none';
+
+  const worldOuterRing = [
+    [90, -180],
+    [90, 180],
+    [-90, 180],
+    [-90, -180],
+  ];
+  L.polygon([worldOuterRing, ...HUALIEN_BOUNDARY_RINGS], {
+    pane: 'hualienMaskPane',
+    fillColor: '#0b1120',
+    fillOpacity: 1,
+    stroke: false,
+    interactive: false,
+  }).addTo(map);
+
+  L.polygon(HUALIEN_BOUNDARY_RINGS, {
+    pane: 'hualienMaskPane',
+    color: '#38bdf8',
+    weight: 2.4,
+    opacity: 0.92,
+    fill: false,
+    interactive: false,
+  }).addTo(map);
+
+  // 初始視角鎖定完整花蓮縣範圍
+  map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26] });
+
   // 建立業務圖層群組（維持渲染順序：橘黃撤離區在下 -> 紅色淹水區在上 -> 設施標記在最上）
   layerGroups = {
     evac: L.layerGroup().addTo(map),
@@ -1751,7 +1810,7 @@ function initMap() {
     pumps: L.layerGroup().addTo(map),
     gates: L.layerGroup().addTo(map),
     rain: L.layerGroup().addTo(map),
-    grid: createTwd97GridLayer(L, map).addTo(map),
+    grid: createTwd97GridLayer(L, map, HUALIEN_BOUNDS).addTo(map),
   };
 
   layerGroups.grid.redraw();
@@ -2389,7 +2448,7 @@ function bindEvents() {
 
   // 全覽花蓮縣
   document.getElementById('btn-fit-kaohsiung').addEventListener('click', () => {
-    map.flyTo([23.68, 121.46], 10, { duration: 0.7 });
+    map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26], animate: true });
   });
 
   // 氣象署 API 設定對話框
