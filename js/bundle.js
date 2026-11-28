@@ -1152,6 +1152,142 @@ const PUMPING_STATIONS = RAW_PUMPING_STATIONS.map(attachTwd97);
 const FLOOD_GATES = RAW_FLOOD_GATES.map(attachTwd97);
 const FLOOD_ZONES = RAW_FLOOD_ZONES.map(attachTwd97);
 
+// 5. 花蓮縣土石流潛勢溪流 (參考農業部農村發展及水土保持署花蓮縣警戒基準值 RT)
+const RAW_DEBRIS_FLOW_ZONES = [
+  {
+    id: '花縣DF001',
+    name: '秀林鄉富世村・太魯閣溪口潛勢溪流',
+    district: '秀林鄉',
+    lat: 24.1562,
+    lng: 121.6225,
+    rtMm: 280,
+    shelter: '秀林鄉富世國小活動中心',
+    note: '震後邊坡土石鬆動，水保署動態調降警戒基準值',
+  },
+  {
+    id: '花縣DF004',
+    name: '秀林鄉和平村・克尼布溪潛勢溪流',
+    district: '秀林鄉',
+    lat: 24.3045,
+    lng: 121.7468,
+    rtMm: 260,
+    shelter: '秀林鄉和平國小避難收容所',
+    note: '台9線蘇花廊道與和平聚落重點土石流監控區',
+  },
+  {
+    id: '花縣DF016',
+    name: '秀林鄉銅門村・木瓜溪上游潛勢溪流',
+    district: '秀林鄉',
+    lat: 23.9665,
+    lng: 121.4912,
+    rtMm: 320,
+    shelter: '秀林鄉銅門國小活動中心',
+    note: '溪谷坡度陡峭，短延時強降雨易觸發土石流',
+  },
+  {
+    id: '花縣DF021',
+    name: '秀林鄉文蘭村・重光部落潛勢溪流',
+    district: '秀林鄉',
+    lat: 23.9445,
+    lng: 121.5038,
+    rtMm: 340,
+    shelter: '秀林鄉文蘭國小禮堂',
+    note: '鄰近鯉魚潭西側山麓，須注意累積雨量變化',
+  },
+  {
+    id: '花縣DF045',
+    name: '壽豐鄉池南村・鯉魚山麓潛勢溪流',
+    district: '壽豐鄉',
+    lat: 23.9182,
+    lng: 121.5105,
+    rtMm: 420,
+    shelter: '壽豐鄉文蘭／池南社區活動中心',
+    note: '坡地聚落與觀光聯絡道重點警戒區',
+  },
+  {
+    id: '花縣DF058',
+    name: '豐濱鄉磯崎村・海岸山脈潛勢溪流',
+    district: '豐濱鄉',
+    lat: 23.7025,
+    lng: 121.5458,
+    rtMm: 380,
+    shelter: '豐濱鄉磯崎社區活動中心',
+    note: '台11線迎風面強降雨易引發邊坡坍方與土石流',
+  },
+  {
+    id: '花縣DF072',
+    name: '萬榮鄉西林村・支亞干溪潛勢溪流',
+    district: '萬榮鄉',
+    lat: 23.8125,
+    lng: 121.4342,
+    rtMm: 420,
+    shelter: '萬榮鄉西林國小活動中心',
+    note: '山腳部落鄰近沖積扇頂端，豪雨期須預防性撤離',
+  },
+  {
+    id: '花縣DF089',
+    name: '萬榮鄉紅葉村・紅葉溪上游潛勢溪流',
+    district: '萬榮鄉',
+    lat: 23.4982,
+    lng: 121.3358,
+    rtMm: 450,
+    shelter: '萬榮鄉紅葉國小收容處所',
+    note: '溫泉區與部落聯絡道路沿線重點土石流警戒點',
+  },
+  {
+    id: '花縣DF098',
+    name: '光復鄉大興村・大興溪潛勢溪流',
+    district: '光復鄉',
+    lat: 23.6425,
+    lng: 121.4045,
+    rtMm: 380,
+    shelter: '光復鄉大興社區活動中心',
+    note: '歷史土石流高潛勢區，已設監測站與梳子壩防砂工程',
+  },
+  {
+    id: '花縣DF114',
+    name: '瑞穗鄉舞鶴村・掃叭頂山麓潛勢溪流',
+    district: '瑞穗鄉',
+    lat: 23.4628,
+    lng: 121.3485,
+    rtMm: 480,
+    shelter: '瑞穗鄉舞鶴國小活動中心',
+    note: '台9線茶園坡地排水與土石流警戒段',
+  },
+  {
+    id: '花縣DF132',
+    name: '玉里鎮松浦里・海岸山脈西麓潛勢溪流',
+    district: '玉里鎮',
+    lat: 23.3825,
+    lng: 121.3588,
+    rtMm: 450,
+    shelter: '玉里鎮松浦國小禮堂',
+    note: '193縣道沿線易受豪雨沖刷影響',
+  },
+  {
+    id: '花縣DF148',
+    name: '卓溪鄉卓清村・清水溪潛勢溪流',
+    district: '卓溪鄉',
+    lat: 23.2985,
+    lng: 121.2565,
+    rtMm: 430,
+    shelter: '卓溪鄉卓清國小活動中心',
+    note: '南安與清水部落聯絡道土石流高潛勢區',
+  },
+  {
+    id: '花縣DF160',
+    name: '富里鄉羅山村・羅山瀑布溪潛勢溪流',
+    district: '富里鄉',
+    lat: 23.1862,
+    lng: 121.2985,
+    rtMm: 460,
+    shelter: '富里鄉羅山社區活動中心',
+    note: '泥火山與海岸山脈集水區強降雨須防土石滑落',
+  },
+];
+
+const DEBRIS_FLOW_ZONES = RAW_DEBRIS_FLOW_ZONES.map(attachTwd97);
+
 // 5. 預設降雨防災模擬情境 (參考花蓮歷年颱風豪雨事件)
 const SIMULATION_PRESETS = [
   {
@@ -1618,12 +1754,51 @@ function runFloodSimulation({
   floodedZones.sort((a, b) => b.currentDepthCm - a.currentDepthCm);
   evacuationZones.sort((a, b) => b.futureDepthCm - a.futureDepthCm);
 
+  // 4. 土石流預警研判（對照水保署各潛勢溪流警戒基準值 RT：已發生 vs 可能發生）
+  const debrisOccurred = [];
+  const debrisPossible = [];
+  const allDebrisZones = DEBRIS_FLOW_ZONES.map((dz) => {
+    const rain = interpolateRainfallTwd97(dz.e, dz.n, stations);
+    const effective24h = Math.round(rain.rain24h * 10) / 10;
+    const projected24h = Math.round((rain.rain24h * 0.45 + rain.forecast24h) * 10) / 10;
+    const ratioPct = Math.round((effective24h / dz.rtMm) * 100);
+
+    let status = 'normal';
+    let statusText = '正常監控';
+    if (effective24h >= dz.rtMm || rain.rain1h >= 115) {
+      status = 'occurred';
+      statusText = '已發生（紅色警戒）';
+    } else if (effective24h >= dz.rtMm * 0.65 || projected24h >= dz.rtMm || rain.rain1h >= 75) {
+      status = 'possible';
+      statusText = '可能發生（黃色警戒）';
+    }
+
+    const item = {
+      ...dz,
+      localRain1h: Math.round(rain.rain1h * 10) / 10,
+      effective24h,
+      projected24h,
+      ratioPct,
+      status,
+      statusText,
+    };
+    if (status === 'occurred') debrisOccurred.push(item);
+    else if (status === 'possible') debrisPossible.push(item);
+    return item;
+  });
+
+  debrisOccurred.sort((a, b) => b.ratioPct - a.ratioPct);
+  debrisPossible.sort((a, b) => b.projected24h - a.projected24h);
+
   return {
     gates: computedGates,
     pumps: computedPumps,
     zones: allZoneResults,
     floodedZones,
     evacuationZones,
+    debrisZones: allDebrisZones,
+    debrisOccurred,
+    debrisPossible,
     summary: {
       totalFloodedCount: floodedZones.length,
       totalFloodAreaHa:
@@ -1631,6 +1806,8 @@ function runFloodSimulation({
       maxDepthCm: floodedZones.length ? floodedZones[0].currentDepthCm : 0,
       totalEvacCount: evacuationZones.length,
       totalEvacPeople: evacuationZones.reduce((s, z) => s + z.evacPeople, 0),
+      debrisOccurredCount: debrisOccurred.length,
+      debrisPossibleCount: debrisPossible.length,
       activePumpStations: computedPumps.filter((p) => p.activePumps > 0).length,
       totalPumpCms:
         Math.round(computedPumps.reduce((s, p) => s + p.currentCms, 0) * 10) / 10,
@@ -2052,7 +2229,6 @@ let map;
 let activeBaseLayer;
 let baseLayers = {};
 let layerGroups = {};
-let rainfallChart = null;
 let jumpMarker = null;
 
 // ================= 1. 初始化地圖與 TGOS / NLSC 圖磚 =================
@@ -2149,11 +2325,12 @@ function initMap() {
   // 初始視角鎖定完整花蓮縣範圍
   map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26] });
 
-  // 建立業務圖層群組（維持渲染順序：河川水系 -> 橘黃撤離區 -> 紅色淹水區 -> 設施標記）
+  // 建立業務圖層群組（維持渲染順序：河川水系 -> 橘黃撤離區 -> 紅色淹水區 -> 土石流預警 -> 設施標記）
   layerGroups = {
     rivers: L.layerGroup().addTo(map),
     evac: L.layerGroup().addTo(map),
     flood: L.layerGroup().addTo(map),
+    debris: L.layerGroup().addTo(map),
     pumps: L.layerGroup().addTo(map),
     gates: L.layerGroup().addTo(map),
     rain: L.layerGroup().addTo(map),
@@ -2206,6 +2383,7 @@ function recomputeAndRender() {
   state.lastResult = result;
 
   renderRainfallDashboard();
+  renderDebrisFlowDashboard(result);
   renderFloodedZones(result);
   renderEvacuationZones(result);
   renderInfraLists(result);
@@ -2241,68 +2419,6 @@ function renderRainfallDashboard() {
   document.getElementById('global-alert-text').textContent = `花蓮縣 ${alert.label}`;
   document.getElementById('data-source-badge').textContent = state.sourceMessage;
 
-  // 更新雨量圖表 (即時模式優先採用真實逐時序列，模擬模式採用推估曲線)
-  const series =
-    state.mode === 'live' && state.liveHourlySeries
-      ? state.liveHourlySeries
-      : buildHourlyRainSeries(avg1h, avg24h, avgFc);
-  const ctx = document.getElementById('rainfall-chart').getContext('2d');
-  if (rainfallChart) {
-    rainfallChart.data.labels = series.labels;
-    rainfallChart.data.datasets[0].data = series.pastHourly;
-    rainfallChart.data.datasets[1].data = series.futureHourly;
-    rainfallChart.update('none');
-  } else if (typeof window.Chart !== 'undefined') {
-    rainfallChart = new window.Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: series.labels,
-        datasets: [
-          {
-            label: '過去24h觀測 (mm/hr)',
-            data: series.pastHourly,
-            backgroundColor: 'rgba(56, 189, 248, 0.72)',
-            borderColor: '#38bdf8',
-            borderWidth: 1,
-            borderRadius: 2,
-          },
-          {
-            label: '未來24h預估 (mm/hr)',
-            type: 'line',
-            data: series.futureHourly,
-            borderColor: '#fb923c',
-            backgroundColor: 'rgba(251, 146, 60, 0.2)',
-            fill: true,
-            tension: 0.35,
-            pointRadius: 0,
-            borderWidth: 2,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: {
-            labels: { color: '#cbd5e1', font: { size: 10.5 }, boxWidth: 12 },
-          },
-        },
-        scales: {
-          x: {
-            ticks: { color: '#94a3b8', font: { size: 9.5 }, maxTicksLimit: 9 },
-            grid: { color: 'rgba(148,163,184,0.08)' },
-          },
-          y: {
-            beginAtZero: true,
-            ticks: { color: '#94a3b8', font: { size: 10 } },
-            grid: { color: 'rgba(148,163,184,0.1)' },
-          },
-        },
-      },
-    });
-  }
-
   // 更新測站明細
   document.getElementById('station-count').textContent = stations.length;
   const listEl = document.getElementById('station-list');
@@ -2322,6 +2438,45 @@ function renderRainfallDashboard() {
   listEl.querySelectorAll('.station-row').forEach((row) => {
     row.addEventListener('click', () => {
       map.flyTo([Number(row.dataset.lat), Number(row.dataset.lng)], 14, { duration: 0.7 });
+    });
+  });
+}
+
+function renderDebrisFlowDashboard(result) {
+  const { debrisOccurred, debrisPossible, debrisZones, summary } = result;
+  document.getElementById('debris-occurred-pill').textContent = `已發生 ${summary.debrisOccurredCount}`;
+  document.getElementById('debris-possible-pill').textContent = `可能 ${summary.debrisPossibleCount}`;
+  document.getElementById('summary-debris-total').textContent = debrisZones.length;
+
+  const container = document.getElementById('debris-zone-list');
+  const activeAlerts = [...debrisOccurred, ...debrisPossible];
+  if (!activeAlerts.length) {
+    container.innerHTML =
+      '<div class="empty-state">目前花蓮縣各土石流潛勢溪流均低於警戒基準值（已發生 0 處、可能發生 0 處）</div>';
+    return;
+  }
+
+  container.innerHTML = activeAlerts
+    .map((dz) => {
+      const isOcc = dz.status === 'occurred';
+      return `
+      <div class="zone-item ${isOcc ? 'flood-item' : 'evac-item'}" data-lat="${dz.lat}" data-lng="${dz.lng}">
+        <div class="zone-top">
+          <span class="zone-name">▲ ${dz.name}</span>
+          <span class="depth-tag ${isOcc ? 'red' : 'amber'}">${isOcc ? '已發生' : '可能發生'}</span>
+        </div>
+        <div class="zone-meta">
+          <span class="mono-val">${dz.id} · RT ${dz.rtMm}mm</span>
+          <span class="mono-val">24h ${dz.effective24h}mm (${dz.ratioPct}%)</span>
+          <span>收容：${dz.shelter}</span>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  container.querySelectorAll('.zone-item').forEach((el) => {
+    el.addEventListener('click', () => {
+      map.flyTo([Number(el.dataset.lat), Number(el.dataset.lng)], 14, { duration: 0.7 });
     });
   });
 }
@@ -2569,6 +2724,7 @@ function renderMapLayers(result) {
   renderRiversLayer();
   layerGroups.evac.clearLayers();
   layerGroups.flood.clearLayers();
+  layerGroups.debris.clearLayers();
   layerGroups.pumps.clearLayers();
   layerGroups.gates.clearLayers();
   layerGroups.rain.clearLayers();
@@ -2617,6 +2773,34 @@ function renderMapLayers(result) {
         </div>`
       )
       .addTo(layerGroups.flood);
+  }
+
+  // 2.5 土石流預警標記（紅色▲ 已發生、橘黃▲ 可能發生、灰色小▲ 監控點）
+  for (const dz of result.debrisZones || []) {
+    const icon = L.divIcon({
+      className: `marker-debris ${dz.status}`,
+      html: '▲',
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
+    });
+    const titleColor =
+      dz.status === 'occurred' ? '#f87171' : dz.status === 'possible' ? '#fbbf24' : '#94a3b8';
+    L.marker([dz.lat, dz.lng], { icon })
+      .bindPopup(
+        `<div class="popup-card">
+          <h4 style="color:${titleColor}">▲ 土石流預警：${dz.name}</h4>
+          <div class="popup-grid">
+            <span>警戒狀態</span><strong>${dz.statusText}</strong>
+            <span>潛勢溪流編號</span><strong class="mono-val">${dz.id}</strong>
+            <span>警戒基準值 RT</span><strong class="mono-val">${dz.rtMm} mm</strong>
+            <span>實際 24h / 預估</span><strong class="mono-val">${dz.effective24h} mm / ${dz.projected24h} mm</strong>
+            <span>建議收容所</span><strong>${dz.shelter}</strong>
+            <span>說明</span><span>${dz.note}</span>
+            <span>TWD97 (3826)</span><strong class="mono-val">${formatTwd97(dz.e, dz.n)}</strong>
+          </div>
+        </div>`
+      )
+      .addTo(layerGroups.debris);
   }
 
   // 3. 固定式抽水站標記
@@ -2819,6 +3003,7 @@ function bindEvents() {
     'toggle-rivers': 'rivers',
     'toggle-flood': 'flood',
     'toggle-evac': 'evac',
+    'toggle-debris': 'debris',
     'toggle-pumps': 'pumps',
     'toggle-gates': 'gates',
     'toggle-rain': 'rain',

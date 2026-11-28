@@ -227,6 +227,19 @@ body {
   border-color: var(--accent-sky);
 }
 
+.header-link-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+}
+.header-link-btn:hover {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #fbbf24;
+}
+
 /* ================= 主工作區 ================= */
 .workspace {
   display: grid;
@@ -316,6 +329,62 @@ body {
 .badge-icon.flood { background: rgba(239, 68, 68, 0.22); color: #f87171; }
 .badge-icon.evac { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
 .badge-icon.sim { background: rgba(251, 191, 36, 0.25); color: #fde047; }
+.badge-icon.debris { background: rgba(249, 115, 22, 0.22); color: #fb923c; }
+.badge-icon.plan { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+
+.card-debris {
+  border-color: rgba(249, 115, 22, 0.42);
+}
+
+.card-links {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.pill-group {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.debris-strip {
+  background: rgba(249, 115, 22, 0.12);
+  border: 1px solid rgba(249, 115, 22, 0.28);
+}
+
+.plan-links-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-link-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-decoration: none;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.plan-link-item:hover {
+  border-color: var(--accent-sky);
+  background: rgba(56, 189, 248, 0.12);
+  transform: translateX(2px);
+}
+
+.plan-link-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.plan-link-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
 .mini-btn {
   background: var(--bg-elevated);
@@ -853,6 +922,14 @@ body {
 .swatch-cyan { background: #06b6d4; border-radius: 50%; }
 .swatch-grid { border: 1.5px dashed #38bdf8; background: transparent; }
 .swatch-river { background: #0284c7; height: 4px; border-radius: 2px; border: 1px solid #7dd3fc; }
+.swatch-debris {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 10px solid #f97316;
+  background: transparent;
+}
 
 /* 左下圖例 */
 .map-legend {
@@ -909,6 +986,37 @@ body {
 }
 .river-major { background: #0284c7; box-shadow: 0 0 4px #38bdf8; }
 .river-county { background: #06b6d4; }
+
+.leg-tri {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+}
+.tri-red { color: #ef4444; }
+.tri-amber { color: #f59e0b; }
+
+.marker-debris {
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+}
+.marker-debris.occurred {
+  color: #ef4444;
+  font-size: 18px;
+  animation: pulse 1.1s infinite;
+}
+.marker-debris.possible {
+  color: #f59e0b;
+  font-size: 16px;
+}
+.marker-debris.normal {
+  color: rgba(148, 163, 184, 0.65);
+  font-size: 11px;
+}
 
 .river-label {
   background: transparent;

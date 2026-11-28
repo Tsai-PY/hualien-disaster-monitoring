@@ -9,7 +9,7 @@
  */
 
 import { twd97Distance, twd97ToWgs84, wgs84ToTwd97 } from './projection.js';
-import { FLOOD_ZONES } from './kaohsiung-data.js';
+import { FLOOD_ZONES, DEBRIS_FLOW_ZONES } from './kaohsiung-data.js';
 
 /**
  * 15m DEM 高程服務 (Terrarium RGB 線上圖磚 + 高雄在地微地形精校模型)
@@ -382,12 +382,51 @@ export function runFloodSimulation({
   floodedZones.sort((a, b) => b.currentDepthCm - a.currentDepthCm);
   evacuationZones.sort((a, b) => b.futureDepthCm - a.futureDepthCm);
 
+  // 4. 土石流預警研判（對照水保署各潛勢溪流警戒基準值 RT：已發生 vs 可能發生）
+  const debrisOccurred = [];
+  const debrisPossible = [];
+  const allDebrisZones = DEBRIS_FLOW_ZONES.map((dz) => {
+    const rain = interpolateRainfallTwd97(dz.e, dz.n, stations);
+    const effective24h = Math.round(rain.rain24h * 10) / 10;
+    const projected24h = Math.round((rain.rain24h * 0.45 + rain.forecast24h) * 10) / 10;
+    const ratioPct = Math.round((effective24h / dz.rtMm) * 100);
+
+    let status = 'normal';
+    let statusText = '正常監控';
+    if (effective24h >= dz.rtMm || rain.rain1h >= 115) {
+      status = 'occurred';
+      statusText = '已發生（紅色警戒）';
+    } else if (effective24h >= dz.rtMm * 0.65 || projected24h >= dz.rtMm || rain.rain1h >= 75) {
+      status = 'possible';
+      statusText = '可能發生（黃色警戒）';
+    }
+
+    const item = {
+      ...dz,
+      localRain1h: Math.round(rain.rain1h * 10) / 10,
+      effective24h,
+      projected24h,
+      ratioPct,
+      status,
+      statusText,
+    };
+    if (status === 'occurred') debrisOccurred.push(item);
+    else if (status === 'possible') debrisPossible.push(item);
+    return item;
+  });
+
+  debrisOccurred.sort((a, b) => b.ratioPct - a.ratioPct);
+  debrisPossible.sort((a, b) => b.projected24h - a.projected24h);
+
   return {
     gates: computedGates,
     pumps: computedPumps,
     zones: allZoneResults,
     floodedZones,
     evacuationZones,
+    debrisZones: allDebrisZones,
+    debrisOccurred,
+    debrisPossible,
     summary: {
       totalFloodedCount: floodedZones.length,
       totalFloodAreaHa:
@@ -395,6 +434,8 @@ export function runFloodSimulation({
       maxDepthCm: floodedZones.length ? floodedZones[0].currentDepthCm : 0,
       totalEvacCount: evacuationZones.length,
       totalEvacPeople: evacuationZones.reduce((s, z) => s + z.evacPeople, 0),
+      debrisOccurredCount: debrisOccurred.length,
+      debrisPossibleCount: debrisPossible.length,
       activePumpStations: computedPumps.filter((p) => p.activePumps > 0).length,
       totalPumpCms:
         Math.round(computedPumps.reduce((s, p) => s + p.currentCms, 0) * 10) / 10,

@@ -16,9 +16,6 @@
   <!-- Proj4js (TWD97 EPSG:3826 <-> WGS84) -->
   <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
 
-  <!-- Chart.js 4.4.3 -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -65,6 +62,15 @@
         <div id="live-clock" class="mono-val">--:--:--</div>
         <div id="data-source-badge" class="source-caption">資料同步中</div>
       </div>
+      <a
+        href="https://www.hlfd.gov.tw/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="header-action-btn header-link-btn"
+        title="開啟花蓮縣防災疏散避難計畫與防災資訊專區"
+      >
+        疏散避難計畫 ↗
+      </a>
       <button id="btn-cwa-config" class="header-action-btn" type="button" title="設定中央氣象署 Open Data API 授權碼">
         氣象署 API
       </button>
@@ -165,14 +171,29 @@
           </div>
         </div>
 
-        <div class="chart-wrap">
-          <canvas id="rainfall-chart" height="135"></canvas>
-        </div>
-
         <details class="station-details">
           <summary>各行政區即時雨量測站明細 (<span id="station-count">0</span> 站)</summary>
           <div id="station-list" class="compact-list"></div>
         </details>
+      </section>
+
+      <!-- (2) 土石流預警（已發生、可能發生） -->
+      <section class="card card-debris" aria-label="土石流預警">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon debris">土石</span>
+            <h2>土石流預警（已發生／可能發生）</h2>
+          </div>
+          <div class="pill-group">
+            <span class="count-pill red" id="debris-occurred-pill">已發生 0</span>
+            <span class="count-pill amber" id="debris-possible-pill">可能 0</span>
+          </div>
+        </div>
+        <div class="summary-strip debris-strip">
+          <span>監控潛勢溪流：<strong class="mono-val" id="summary-debris-total">13</strong> 條</span>
+          <span>依據：水保署花蓮警戒基準值 RT</span>
+        </div>
+        <div id="debris-zone-list" class="zone-list"></div>
       </section>
 
       <!-- (3) 目前已淹水區域（紅色顯示） -->
@@ -232,6 +253,34 @@
         <div id="pump-list" class="infra-list"></div>
         <div id="gate-list" class="infra-list hidden"></div>
       </section>
+
+      <!-- 花蓮縣防災疏散避難計畫網站連結 -->
+      <section class="card card-links" aria-label="花蓮縣防災疏散避難計畫網站連結">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon plan">計畫</span>
+            <h2>花蓮縣防災疏散避難計畫專區</h2>
+          </div>
+        </div>
+        <div class="plan-links-grid">
+          <a class="plan-link-item" href="https://www.hl.gov.tw/" target="_blank" rel="noopener noreferrer">
+            <span class="plan-link-title">花蓮縣政府全球資訊網・防災疏散專區 ↗</span>
+            <span class="plan-link-sub">花蓮縣避難收容處所清冊、災害救助與防災計畫</span>
+          </a>
+          <a class="plan-link-item" href="https://www.hlfd.gov.tw/" target="_blank" rel="noopener noreferrer">
+            <span class="plan-link-title">花蓮縣消防局・簡易疏散避難圖 ↗</span>
+            <span class="plan-link-sub">各鄉鎮市疏散避難路線圖與災害應變資訊</span>
+          </a>
+          <a class="plan-link-item" href="https://246.ardswc.gov.tw/" target="_blank" rel="noopener noreferrer">
+            <span class="plan-link-title">農業部水保署・土石流防災資訊網 ↗</span>
+            <span class="plan-link-sub">花蓮縣土石流紅／黃警戒發布與潛勢溪流查詢</span>
+          </a>
+          <a class="plan-link-item" href="https://bear.emic.gov.tw/" target="_blank" rel="noopener noreferrer">
+            <span class="plan-link-title">內政部消防署・災害情資與收容查詢 ↗</span>
+            <span class="plan-link-sub">全國災情地圖與緊急避難收容處所即時資訊</span>
+          </a>
+        </div>
+      </section>
     </aside>
 
     <!-- 右側：TGOS/NLSC WebGIS 即時淹水展示平台 -->
@@ -279,6 +328,10 @@
           <span class="swatch swatch-amber"></span> 建議撤離區 (橘黃)
         </label>
         <label class="layer-toggle">
+          <input type="checkbox" id="toggle-debris" checked />
+          <span class="swatch swatch-debris"></span> 土石流預警 (紅/黃)
+        </label>
+        <label class="layer-toggle">
           <input type="checkbox" id="toggle-pumps" checked />
           <span class="swatch swatch-blue"></span> 固定式抽水站
         </label>
@@ -307,6 +360,8 @@
           <div class="legend-item"><span class="leg-box evac-box"></span> 橘黃色：建議撤離區域</div>
           <div class="legend-item"><span class="leg-line river-major"></span> 中央管河川幹線／支流</div>
           <div class="legend-item"><span class="leg-line river-county"></span> 縣管河川／市區水系</div>
+          <div class="legend-item"><span class="leg-tri tri-red">▲</span> 土石流：已發生（紅）</div>
+          <div class="legend-item"><span class="leg-tri tri-amber">▲</span> 土石流：可能發生（黃）</div>
         </div>
       </div>
 
