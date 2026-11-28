@@ -95,20 +95,15 @@ export class DemElevationService {
     // 背景非同步觸發該圖磚下載以供下次精準讀取
     this.preloadTileForLatLng(lat, lng, zoom);
 
-    // 精校高雄 15m 微地形高程模型 (Fallback)
+    // 精校花蓮縣 15m 微地形高程模型 (Fallback：東側太平洋海岸 E≈315000，向西中央山脈急升，中南段花東縱谷)
     const pt = wgs84ToTwd97(lat, lng);
-    // 基準坡度：高雄由西側台灣海峽 (E≈168000) 向東側山區 (E≈210000) 緩升
-    let baseElev = Math.max(0.5, (pt.e - 170000) * 0.00045 + (pt.n - 2490000) * 0.00006);
+    const coastDist = Math.max(0, 314500 - pt.e);
+    let baseElev = Math.max(0.8, coastDist * 0.0042 + Math.max(0, 2650000 - pt.n) * 0.0014);
 
-    // 壽山/柴山微地形隆起 (鼓山區西側)
-    const shoushanDist = Math.hypot(pt.e - 174200, pt.n - 2504200);
-    if (shoushanDist < 3200) {
-      baseElev += Math.max(0, (1 - shoushanDist / 3200) ** 1.6 * 310);
-    }
-    // 半屏山微地形隆起
-    const banpingDist = Math.hypot(pt.e - 178500, pt.n - 2510200);
-    if (banpingDist < 1800) {
-      baseElev += Math.max(0, (1 - banpingDist / 1800) ** 1.6 * 185);
+    // 美崙山微地形隆起 (花蓮市東北側)
+    const meilunDist = Math.hypot(pt.e - 312100, pt.n - 2654600);
+    if (meilunDist < 1400) {
+      baseElev += Math.max(0, (1 - meilunDist / 1400) ** 1.5 * 108);
     }
 
     // 若落在已知易淹水低窪區內，平滑融合其 15m 低窪微地形高程
@@ -129,7 +124,7 @@ export class DemElevationService {
 
     return {
       elev: Math.round(Math.max(0.2, baseElev + micro) * 10) / 10,
-      source: '高雄15m精校DEM',
+      source: '花蓮15m精校DEM',
     };
   }
 }

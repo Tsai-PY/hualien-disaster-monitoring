@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <title>高雄市防災監控系統｜TWD97 GIS 淹水預警平台</title>
+  <title>花蓮縣防災監控系統｜TWD97 GIS 淹水預警平台</title>
 
   <!-- Leaflet 1.9.4 (jsDelivr CDN) -->
   <link
@@ -40,8 +40,8 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">高雄市防災監控系統</h1>
-        <p class="brand-subtitle">Kaohsiung Flood &amp; Disaster Command GIS · TWD97 (EPSG:3826) · 15m DEM</p>
+        <h1 class="brand-title">花蓮縣防災監控系統</h1>
+        <p class="brand-subtitle">Hualien County Flood &amp; Disaster Command GIS · TWD97 (EPSG:3826) · 15m DEM</p>
       </div>
     </div>
 
@@ -77,7 +77,7 @@
   <!-- 主工作區：左側防災儀表板 + 右側 TGOS/NLSC WebGIS -->
   <main class="workspace">
     <!-- 左側：防災儀表板 -->
-    <aside class="dashboard-panel" aria-label="高雄市防災儀表板">
+    <aside class="dashboard-panel" aria-label="花蓮縣防災儀表板">
       <!-- 模擬控制面板 (切換模擬模式時展開，亦可快速展開) -->
       <section id="sim-panel" class="card sim-card hidden" aria-label="降雨量模擬控制面板">
         <div class="card-header">
@@ -156,12 +156,12 @@
           <div class="kpi-box">
             <span class="kpi-label">24小時累積雨量</span>
             <div class="kpi-value mono-val text-amber" id="kpi-max-24h">--</div>
-            <span class="kpi-unit">mm · 全市均 <span id="kpi-avg-24h">--</span></span>
+            <span class="kpi-unit">mm · 全縣均 <span id="kpi-avg-24h">--</span></span>
           </div>
           <div class="kpi-box">
             <span class="kpi-label">未來24h預估雨量</span>
             <div class="kpi-value mono-val text-orange" id="kpi-max-fc">--</div>
-            <span class="kpi-unit">mm · 全市均 <span id="kpi-avg-fc">--</span></span>
+            <span class="kpi-unit">mm · 全縣均 <span id="kpi-avg-fc">--</span></span>
           </div>
         </div>
 
@@ -253,13 +253,13 @@
 
         <form id="twd97-jump-form" class="toolbar-group twd97-search" title="輸入 TWD97 (EPSG:3826) E, N 座標快速定位">
           <span class="toolbar-label">EPSG:3826</span>
-          <input id="jump-e" type="number" placeholder="E (如 181000)" value="181000" aria-label="TWD97 東距 E" />
-          <input id="jump-n" type="number" placeholder="N (如 2506200)" value="2506200" aria-label="TWD97 北距 N" />
+          <input id="jump-e" type="number" placeholder="E (如 311500)" value="311500" aria-label="TWD97 東距 E" />
+          <input id="jump-n" type="number" placeholder="N (如 2653200)" value="2653200" aria-label="TWD97 北距 N" />
           <button type="submit" class="toolbar-btn">定位</button>
         </form>
 
-        <button id="btn-fit-kaohsiung" class="toolbar-btn secondary" type="button" title="回到大高雄全覽視角">
-          全覽高雄
+        <button id="btn-fit-kaohsiung" class="toolbar-btn secondary" type="button" title="回到全花蓮縣總覽視角">
+          全覽花蓮
         </button>
       </div>
 
@@ -312,7 +312,7 @@
         </div>
         <div class="hud-cell">
           <span class="hud-k">游標座標</span>
-          <strong id="hud-twd97" class="mono-val">E 178,227 / N 2,503,044</strong>
+          <strong id="hud-twd97" class="mono-val">E 311,500 / N 2,653,200</strong>
         </div>
         <div class="hud-cell">
           <span class="hud-k">15m 高程</span>
@@ -351,7 +351,7 @@
           autocomplete="off"
         />
         <p class="modal-hint">
-          授權碼僅儲存在您的瀏覽器本機 <code>localStorage</code> 中；若留空將自動使用內建高雄市豪雨監控展示資料。
+          授權碼僅儲存在您的瀏覽器本機 <code>localStorage</code> 中；若留空將自動連線免金鑰即時氣象服務顯示花蓮縣真實即時雨量。
         </p>
       </div>
       <div class="modal-footer">
@@ -365,7 +365,7 @@
   <dialog id="dialog-model" class="modal-dialog">
     <form method="dialog" class="modal-box modal-wide">
       <div class="modal-header">
-        <h3>高雄市淹水預估模式與地理空間架構說明</h3>
+        <h3>花蓮縣淹水預估模式與地理空間架構說明</h3>
         <button class="modal-close" value="cancel" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body model-doc">
@@ -387,8 +387,8 @@
           <div class="doc-block">
             <h4>3. 15m 數值高程模型 (DEM)</h4>
             <p>
-              整合線上 Terrarium 高程圖磚（與 Google Earth SRTM/ALOS 地形同源）及高雄市 15m 微地形精校模型，
-              涵蓋愛河/寶珠溝、柴山腳、曹公新圳、典寶溪及旗津/永安/茄萣沿海低窪地形。
+              整合線上 Terrarium 高程圖磚（與 Google Earth SRTM/ALOS 地形同源）及花蓮縣 15m 微地形精校模型，
+              涵蓋美崙溪、南濱、吉安溪、七腳川溪、花蓮溪口、壽豐、鳳林、光復馬太鞍溪及玉里秀姑巒溪低窪地形。
             </p>
           </div>
           <div class="doc-block">

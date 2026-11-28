@@ -9,7 +9,7 @@
 import { RAIN_STATIONS } from './kaohsiung-data.js';
 import { wgs84ToTwd97 } from './projection.js';
 
-const STORAGE_KEY_CWA = 'kh_disaster_cwa_api_key';
+const STORAGE_KEY_CWA = 'hl_disaster_cwa_api_key';
 
 export function getSavedCwaApiKey() {
   try {
@@ -126,7 +126,7 @@ async function fetchOpenMeteoKaohsiungRainfall(notePrefix = '') {
 
   return {
     source: 'open-meteo-live',
-    statusMessage: `${notePrefix}已連線即時氣象觀測（高雄 14 區真實即時雨量）`,
+    statusMessage: `${notePrefix}已連線即時氣象觀測（花蓮 13 鄉鎮真實即時雨量）`,
     updatedAt: now,
     stations,
     hourlySeries: avgSeries,
@@ -148,11 +148,11 @@ export async function fetchCwaKaohsiungRainfall(apiKey) {
       const json = await resp.json();
       const rawStations = json?.records?.Station || [];
       const khStations = rawStations.filter(
-        (s) => s?.GeoInfo?.CountyName === '高雄市'
+        (s) => s?.GeoInfo?.CountyName === '花蓮縣'
       );
 
       if (khStations.length === 0) {
-        throw new Error('回傳資料中無高雄市測站');
+        throw new Error('回傳資料中無花蓮縣測站');
       }
 
       const mapped = khStations
@@ -176,12 +176,12 @@ export async function fetchCwaKaohsiungRainfall(apiKey) {
           return {
             id: s.StationId,
             name: s.StationName,
-            district: s.GeoInfo?.TownName || '高雄市',
+            district: s.GeoInfo?.TownName || '花蓮縣',
             lat,
             lng,
             e: twd97.e,
             n: twd97.n,
-            elev: Number(s.GeoInfo?.StationAltitude) || 5,
+            elev: Number(s.GeoInfo?.StationAltitude) || 15,
             rain10m,
             rain1h,
             rain3h,
@@ -197,7 +197,7 @@ export async function fetchCwaKaohsiungRainfall(apiKey) {
 
       return {
         source: 'cwa-live',
-        statusMessage: `已連線中央氣象署 O-A0002-001（共 ${mapped.length} 處高雄測站）`,
+        statusMessage: `已連線中央氣象署 O-A0002-001（共 ${mapped.length} 處花蓮測站）`,
         updatedAt: new Date(),
         stations: mapped.slice(0, 42),
         hourlySeries: null,

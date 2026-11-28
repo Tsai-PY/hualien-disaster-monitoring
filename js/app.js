@@ -63,11 +63,11 @@ let jumpMarker = null;
 function initMap() {
   const L = window.L;
   map = L.map('map', {
-    center: [22.658, 120.305], // 高雄市中心 (三民/鼓山/愛河流域)
+    center: [23.972, 121.602], // 花蓮市・吉安鄉核心防洪區 (美崙溪/南濱/吉安溪)
     zoom: 12,
     zoomControl: true,
     maxZoom: 18,
-    minZoom: 9,
+    minZoom: 8,
   });
 
   // 內政部國土測繪中心 (TGOS / NLSC) 官方 WMTS 圖磚服務
@@ -132,9 +132,10 @@ function initMap() {
 
   layerGroups.grid.redraw();
 
-  // 預載高雄核心區 15m Terrarium DEM 圖磚
-  demService.preloadTileForLatLng(22.65, 120.31, 12);
-  demService.preloadTileForLatLng(22.78, 120.28, 12);
+  // 預載花蓮市、吉安、壽豐、光復與玉里 15m Terrarium DEM 圖磚
+  demService.preloadTileForLatLng(23.97, 121.60, 12);
+  demService.preloadTileForLatLng(23.70, 121.44, 12);
+  demService.preloadTileForLatLng(23.34, 121.32, 12);
 
   // 滑鼠移動即時更新底部 TWD97 + 15m 高程 + 即時雨量 + 推估水深 HUD
   map.on('mousemove', (ev) => {
@@ -207,7 +208,7 @@ function renderRainfallDashboard() {
   pill.style.color = alert.color;
   pill.style.background = alert.bg;
   pill.style.borderColor = alert.border;
-  document.getElementById('global-alert-text').textContent = `高雄市 ${alert.label}`;
+  document.getElementById('global-alert-text').textContent = `花蓮縣 ${alert.label}`;
   document.getElementById('data-source-badge').textContent = state.sourceMessage;
 
   // 更新雨量圖表 (即時模式優先採用真實逐時序列，模擬模式採用推估曲線)
@@ -304,7 +305,7 @@ function renderFloodedZones(result) {
   const container = document.getElementById('flooded-zone-list');
   if (!floodedZones.length) {
     container.innerHTML =
-      '<div class="empty-state">目前高雄市各流域均低於積淹水警戒值 (&lt;15 cm)</div>';
+      '<div class="empty-state">目前花蓮縣各流域均低於積淹水警戒值 (&lt;15 cm)</div>';
     return;
   }
 
@@ -762,9 +763,9 @@ function bindEvents() {
     map.flyTo([lat, lng], 14, { duration: 0.7 });
   });
 
-  // 全覽高雄
+  // 全覽花蓮縣
   document.getElementById('btn-fit-kaohsiung').addEventListener('click', () => {
-    map.flyTo([22.658, 120.305], 11, { duration: 0.7 });
+    map.flyTo([23.68, 121.46], 10, { duration: 0.7 });
   });
 
   // 氣象署 API 設定對話框
