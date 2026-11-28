@@ -98,10 +98,18 @@ export function formatTwd97(e, n) {
 }
 
 /**
- * 建立 Leaflet TWD97 (EPSG:3826) 公里格網圖層 (可選裁切範圍 clipBounds)
+ * 建立 Leaflet TWD97 (EPSG:3826) 公里格網圖層 (僅繪製格網線於花蓮縣界內，不顯示多餘文字標籤)
  */
 export function createTwd97GridLayer(L, map, clipBounds = null) {
   const gridGroup = L.layerGroup();
+
+  // 建立位於縣界反遮罩 (zIndex 350) 之下的格網 Pane，讓格網線僅呈現在花蓮縣內
+  let gridPane = map.getPane('twd97GridPane');
+  if (!gridPane) {
+    gridPane = map.createPane('twd97GridPane');
+    gridPane.style.zIndex = '320';
+    gridPane.style.pointerEvents = 'none';
+  }
 
   function redraw() {
     gridGroup.clearLayers();
@@ -133,9 +141,10 @@ export function createTwd97GridLayer(L, map, clipBounds = null) {
     if ((endE - startE) / step > 40 || (endN - startN) / step > 40) return;
 
     const lineStyle = {
+      pane: 'twd97GridPane',
       color: '#38bdf8',
-      weight: 0.8,
-      opacity: 0.35,
+      weight: 0.75,
+      opacity: 0.28,
       dashArray: '4 4',
       interactive: false,
     };
@@ -150,17 +159,6 @@ export function createTwd97GridLayer(L, map, clipBounds = null) {
         ],
         lineStyle
       ).addTo(gridGroup);
-
-      const labelPos = twd97ToWgs84(e, ne.n - step * 0.15);
-      L.marker([labelPos.lat, labelPos.lng], {
-        interactive: false,
-        icon: L.divIcon({
-          className: 'twd97-grid-label',
-          html: `<span>E:${e}</span>`,
-          iconSize: [70, 16],
-          iconAnchor: [35, 8],
-        }),
-      }).addTo(gridGroup);
     }
 
     for (let n = startN; n <= endN; n += step) {
@@ -173,17 +171,6 @@ export function createTwd97GridLayer(L, map, clipBounds = null) {
         ],
         lineStyle
       ).addTo(gridGroup);
-
-      const labelPos = twd97ToWgs84(sw.e + step * 0.2, n);
-      L.marker([labelPos.lat, labelPos.lng], {
-        interactive: false,
-        icon: L.divIcon({
-          className: 'twd97-grid-label',
-          html: `<span>N:${n}</span>`,
-          iconSize: [78, 16],
-          iconAnchor: [0, 8],
-        }),
-      }).addTo(gridGroup);
     }
   }
 
