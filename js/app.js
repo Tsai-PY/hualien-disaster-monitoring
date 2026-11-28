@@ -46,6 +46,7 @@ const state = {
     pumpEfficiency: 95,
   },
   lastResult: null,
+  liveHourlySeries: null,
   activeInfraTab: 'pumps',
   sourceMessage: '初始化中...',
 };
@@ -157,8 +158,11 @@ function initMap() {
 
 // ================= 2. 執行淹水預估運算並更新全系統 =================
 function recomputeAndRender() {
-  const tideLevel = state.mode === 'simulation' ? state.simParams.tideLevel : 0.9;
-  const pumpEff = state.mode === 'simulation' ? state.simParams.pumpEfficiency : 95;
+  const maxRain24 = state.stations.reduce((m, s) => Math.max(m, s.rain24h || 0), 0);
+  // 即時模式依實際天氣決定正常潮位 (晴朗正常潮位 0.4m，豪雨時才計入暴潮增水)
+  const liveTide = maxRain24 >= 200 ? 1.0 : maxRain24 >= 80 ? 0.65 : 0.4;
+  const tideLevel = state.mode === 'simulation' ? state.simParams.tideLevel : liveTide;
+  const pumpEff = state.mode === 'simulation' ? state.simParams.pumpEfficiency : 100;
 
   const result = runFloodSimulation({
     stations: state.stations,
@@ -206,8 +210,11 @@ function renderRainfallDashboard() {
   document.getElementById('global-alert-text').textContent = `高雄市 ${alert.label}`;
   document.getElementById('data-source-badge').textContent = state.sourceMessage;
 
-  // 更新雨量圖表 (過去 24h + 未來 24h 預估)
-  const series = buildHourlyRainSeries(avg1h, avg24h, avgFc);
+  // 更新雨量圖表 (即時模式優先採用真實逐時序列，模擬模式採用推估曲線)
+  const series =
+    state.mode === 'live' && state.liveHourlySeries
+      ? state.liveHourlySeries
+      : buildHourlyRainSeries(avg1h, avg24h, avgFc);
   const ctx = document.getElementById('rainfall-chart').getContext('2d');
   if (rainfallChart) {
     rainfallChart.data.labels = series.labels;
@@ -589,6 +596,7 @@ async function loadLiveRainfall() {
   const key = getSavedCwaApiKey();
   const data = await fetchCwaKaohsiungRainfall(key);
   state.stations = data.stations;
+  state.liveHourlySeries = data.hourlySeries || null;
   state.sourceMessage = data.statusMessage;
   recomputeAndRender();
 }
@@ -601,6 +609,7 @@ function applySimulationMode() {
 
   const data = buildSimulatedRainfall(state.simParams);
   state.stations = data.stations;
+  state.liveHourlySeries = null;
   state.sourceMessage = data.statusMessage;
   recomputeAndRender();
 }
