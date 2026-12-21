@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://*.tile.openstreetmap.org https://s3.amazonaws.com; connect-src 'self' https://api.open-meteo.com https://opendata.cwa.gov.tw https://earthquake.usgs.gov https://s3.amazonaws.com;"
+  />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -31,7 +35,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="styles.css?v=20261221f" />
+  <link rel="stylesheet" href="styles.css?v=20261221h" />
 </head>
 <body>
   <!-- 頂部防災應變指揮列 -->
@@ -63,10 +67,17 @@
     </div>
 
     <div class="topbar-right">
-      <div class="clock-box">
-        <div id="live-clock" class="mono-val">--:--:--</div>
-        <div id="data-source-badge" class="source-caption">資料同步中</div>
+      <div class="emergency-bar" aria-label="緊急聯絡電話">
+        <a href="tel:119" class="emg-btn emg-119" title="撥打 119 消防救護">📞 119</a>
+        <a href="tel:110" class="emg-btn emg-110" title="撥打 110 報案專線">📞 110</a>
       </div>
+      <div class="clock-box">
+        <div id="live-clock" class="mono-val">載入時鐘中</div>
+        <div id="data-source-badge" class="source-caption">等待資料連線...</div>
+      </div>
+      <button id="btn-high-contrast" class="header-action-btn" type="button" aria-pressed="false" title="切換色盲友善高對比模式">
+        高對比
+      </button>
       <a
         href="https://www.hlfd.gov.tw/"
         target="_blank"
@@ -74,16 +85,27 @@
         class="header-action-btn header-link-btn"
         title="開啟花蓮縣防災疏散避難計畫與防災資訊專區"
       >
-        疏散避難計畫 ↗
+        疏散避難 ↗
       </a>
       <button id="btn-cwa-config" class="header-action-btn" type="button" title="設定中央氣象署 Open Data API 授權碼">
         氣象署 API
       </button>
-      <button id="btn-model-info" class="header-action-btn" type="button" title="檢視台灣淹水預估模式與 15m DEM 參數">
-        模式說明
+      <button id="btn-model-info" class="header-action-btn" type="button" title="檢視模型限制、DEM 解析度與隱私聲明">
+        模式與聲明
       </button>
     </div>
   </header>
+
+  <!-- 螢幕閱讀器即時災情摘要 (無障礙支援) -->
+  <div id="sr-disaster-summary" class="sr-only" role="status" aria-live="polite">
+    花蓮縣防災監控系統載入中，請稍候。
+  </div>
+
+  <!-- 資料連線失敗或過期之醒目安全警示橫幅 (絕不將無資料顯示為安全 0) -->
+  <div id="data-alert-banner" class="data-alert-banner hidden" role="alert">
+    <span id="data-alert-banner-text">⚠ 氣象資料連線失敗，無法取得即時災情（切勿視為安全）</span>
+    <button id="btn-retry-live" class="banner-retry-btn" type="button">↻ 立即重試</button>
+  </div>
 
   <!-- 主工作區：左側防災儀表板 + 右側 TGOS/NLSC WebGIS -->
   <main class="workspace">
@@ -176,7 +198,7 @@
 
           <label class="slider-field">
             <div class="slider-label">
-              <span>抽水站整體效能</span>
+              <span>抽水站模擬假設效能</span>
               <strong class="mono-val"><span id="val-sim-pump">95</span>%</strong>
             </div>
             <input id="input-sim-pump" type="range" min="0" max="100" step="5" value="95" />
@@ -225,83 +247,110 @@
         </div>
 
         <details class="station-details">
-          <summary>各行政區即時雨量測站明細 (<span id="station-count">0</span> 站)</summary>
+          <summary>各行政區雨量測站明細 (<span id="station-count">—</span> 站)</summary>
           <div id="station-list" class="compact-list"></div>
         </details>
       </section>
 
-      <!-- (2) 土石流預警（已發生、可能發生） -->
-      <section class="card card-debris" aria-label="土石流預警">
+      <!-- (2) 地震、海嘯與官方災害告警 (CAP) -->
+      <section class="card card-eq" aria-label="地震、海嘯與官方災害告警">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="badge-icon eq">地震</span>
+            <h2>地震・海嘯・官方告警</h2>
+          </div>
+          <button id="btn-sync-eq" class="mini-btn" type="button" title="重新抓取花蓮周邊即時地震">↻ 更新</button>
+        </div>
+        <div id="eq-status-strip" class="summary-strip eq-strip">
+          <span id="eq-summary-text">讀取花蓮周邊地震資料中...</span>
+        </div>
+        <div id="eq-list" class="compact-list"></div>
+        <div class="cap-links-row">
+          <a href="https://alerts.ncdr.nat.gov.tw/" target="_blank" rel="noopener noreferrer" class="cap-chip">NCDR 災害示警 CAP ↗</a>
+          <a href="https://www.cwa.gov.tw/V8/C/E/" target="_blank" rel="noopener noreferrer" class="cap-chip">氣象署地震／海嘯 ↗</a>
+        </div>
+      </section>
+
+      <!-- (3) 土石流預警（模型推估） -->
+      <section class="card card-debris" aria-label="土石流模擬推估預警">
         <div class="card-header">
           <div class="card-title-row">
             <span class="badge-icon debris">土石</span>
-            <h2>土石流預警</h2>
+            <h2>土石流預警(推估)</h2>
           </div>
           <div class="pill-group">
-            <span class="count-pill red" id="debris-occurred-pill">已發生 0</span>
-            <span class="count-pill amber" id="debris-possible-pill">可能 0</span>
+            <span class="count-pill red" id="debris-occurred-pill">紅戒 —</span>
+            <span class="count-pill amber" id="debris-possible-pill">黃戒 —</span>
           </div>
         </div>
         <div class="summary-strip debris-strip">
           <span>監控潛勢溪流：<strong class="mono-val" id="summary-debris-total">13</strong> 條</span>
-          <span>依據：水保署花蓮警戒基準值 RT</span>
+          <span>依據：水保署花蓮 RT 基準值</span>
         </div>
         <div id="debris-zone-list" class="zone-list"></div>
       </section>
 
-      <!-- (3) 目前已淹水區域（紅色顯示） -->
-      <section class="card card-flood" aria-label="目前已淹水區域">
+      <!-- (4) 積淹水警戒區域（模型推估） -->
+      <section class="card card-flood" aria-label="推估積淹水警戒區域">
         <div class="card-header">
           <div class="card-title-row">
-            <span class="badge-icon flood">03</span>
-            <h2>目前已淹水區域（紅色警戒）</h2>
+            <span class="badge-icon flood">淹水</span>
+            <h2>推估積淹水區(模型)</h2>
           </div>
-          <span class="count-pill red" id="flooded-count-pill">0 處</span>
+          <span class="count-pill red" id="flooded-count-pill">—</span>
         </div>
         <div class="summary-strip red-strip">
-          <span>總淹水面積：<strong class="mono-val" id="summary-flood-area">0.0</strong> 公頃</span>
-          <span>最大水深：<strong class="mono-val" id="summary-max-depth">0</strong> cm</span>
+          <span>推估面積：<strong class="mono-val" id="summary-flood-area">—</strong> ha (±20%)</span>
+          <span>最大水深：<strong class="mono-val" id="summary-max-depth">—</strong></span>
         </div>
         <div id="flooded-zone-list" class="zone-list"></div>
       </section>
 
-      <!-- (4) 建議撤離區域（橘黃色顯示） -->
-      <section class="card card-evac" aria-label="建議撤離區域">
+      <!-- (5) 建議撤離區域（模型推估，非官方撤離命令） -->
+      <section class="card card-evac" aria-label="推估建議撤離區域">
         <div class="card-header">
           <div class="card-title-row">
-            <span class="badge-icon evac">04</span>
-            <h2>建議撤離區域（橘黃色警示）</h2>
+            <span class="badge-icon evac">撤離</span>
+            <h2>推估撤離區(非官方)</h2>
           </div>
-          <span class="count-pill amber" id="evac-count-pill">0 處</span>
+          <span class="count-pill amber" id="evac-count-pill">—</span>
+        </div>
+        <div class="disclaimer-box" role="note">
+          ⚠ <strong>權責聲明：</strong>本系統為模型推估，<strong>非官方撤離命令</strong>，請依
+          <a href="https://www.hl.gov.tw/" target="_blank" rel="noopener noreferrer">花蓮縣政府</a>
+          與
+          <a href="https://www.hlfd.gov.tw/" target="_blank" rel="noopener noreferrer">花蓮縣消防局</a>
+          官方公告為準。緊急請撥 <a href="tel:119">119</a>／<a href="tel:110">110</a>。
         </div>
         <div class="summary-strip amber-strip">
-          <span>建議撤離影響人口：<strong class="mono-val" id="summary-evac-people">0</strong> 人</span>
-          <span>判釋依據：15m DEM + 未來24h</span>
+          <span>推估影響人口：<strong class="mono-val" id="summary-evac-people">—</strong> 人</span>
+          <span>門檻：水利署 ≥30cm</span>
         </div>
         <div id="evac-zone-list" class="zone-list"></div>
       </section>
 
-      <!-- (2) 防洪水門及固定式抽水站運作現況 -->
-      <section class="card" aria-label="防洪水門及固定式抽水站運作現況">
+      <!-- (6) 防洪水門及固定式抽水站（模型估算狀態） -->
+      <section class="card" aria-label="防洪水門及固定式抽水站運作狀態">
         <div class="card-header">
           <div class="card-title-row">
-            <span class="badge-icon infra">02</span>
-            <h2>固定式抽水站與防洪水門</h2>
+            <span class="badge-icon infra">設施</span>
+            <h2>抽水站與防洪水門</h2>
           </div>
           <div class="sub-tabs" role="tablist">
             <button id="tab-pumps" class="sub-tab active" role="tab" aria-selected="true" type="button">
-              抽水站 (<span id="pump-active-count">0</span>)
+              抽水站 (<span id="pump-active-count">—</span>)
             </button>
             <button id="tab-gates" class="sub-tab" role="tab" aria-selected="false" type="button">
-              防洪水門 (<span id="gate-closed-count">0</span>)
+              水門 (<span id="gate-closed-count">—</span>)
             </button>
           </div>
         </div>
 
         <div class="summary-strip infra-strip">
-          <span>總抽排量：<strong class="mono-val" id="summary-pump-cms">0.0</strong> CMS</span>
-          <span>防洪關閉水門：<strong class="mono-val" id="summary-closed-gates">0</strong> 座</span>
+          <span>估算總抽排量：<strong class="mono-val" id="summary-pump-cms">—</strong> m³/s（立方公尺/秒）</span>
+          <span>關閉水門：<strong class="mono-val" id="summary-closed-gates">—</strong> 座</span>
         </div>
+        <div class="model-note-mini">※ 抽水站效能與啟閉為模型條件估算，非縣府即時 SCADA 遙測值。</div>
 
         <div id="pump-list" class="infra-list"></div>
         <div id="gate-list" class="infra-list hidden"></div>
@@ -339,6 +388,11 @@
     <!-- 右側：TGOS/NLSC WebGIS 即時淹水展示平台 -->
     <section class="map-section" aria-label="地理資訊淹水展示平台">
       <div id="map" class="gis-map"></div>
+
+      <!-- 常駐模式浮水印標籤（明確區分「模擬推估」與「實測觀測」） -->
+      <div id="map-mode-watermark" class="map-mode-watermark live" role="status">
+        📡 即時氣象驅動・水理模型推估（非現場實測）
+      </div>
 
       <!-- 地圖左上角：TWD97 (EPSG:3826) 快速定位與底圖切換列 -->
       <div class="map-toolbar-top">
@@ -409,18 +463,19 @@
           <div class="legend-items" id="hecras-legend-items"></div>
           <div class="legend-divider"></div>
         </div>
-        <div class="legend-title">淹水與撤離警戒圖例 (15m DEM)</div>
+        <div class="legend-title">淹水與撤離推估圖例（水利署門檻）</div>
         <div class="legend-items">
-          <div class="legend-item"><span class="leg-box depth-1"></span> 15–30 cm (輕度積水)</div>
-          <div class="legend-item"><span class="leg-box depth-2"></span> 30–50 cm (中度淹水)</div>
-          <div class="legend-item"><span class="leg-box depth-3"></span> 50–100 cm (嚴重淹水)</div>
-          <div class="legend-item"><span class="leg-box depth-4"></span> &gt;100 cm (極危深水)</div>
-          <div class="legend-item"><span class="leg-box evac-box"></span> 橘黃色：建議撤離區域</div>
+          <div class="legend-item"><span class="leg-box depth-1"></span> [積水] 15–30 cm (路面輕度積水)</div>
+          <div class="legend-item"><span class="leg-box depth-2"></span> [警戒] 30–50 cm (水利署淹水警戒)</div>
+          <div class="legend-item"><span class="leg-box depth-3"></span> [重度] 50–100 cm (一樓進水風險)</div>
+          <div class="legend-item"><span class="leg-box depth-4"></span> [極危] &gt;100 cm (高度生命威脅)</div>
+          <div class="legend-item"><span class="leg-box evac-box"></span> [撤離] 橘黃色：推估撤離區(非官方)</div>
           <div class="legend-item"><span class="leg-line river-major"></span> 中央管河川幹線／支流</div>
           <div class="legend-item"><span class="leg-line river-county"></span> 縣管河川／市區水系</div>
-          <div class="legend-item"><span class="leg-tri tri-red">▲</span> 土石流：已發生（紅）</div>
-          <div class="legend-item"><span class="leg-tri tri-amber">▲</span> 土石流：可能發生（黃）</div>
+          <div class="legend-item"><span class="leg-tri tri-red">▲</span> [紅戒] 土石流推估高風險</div>
+          <div class="legend-item"><span class="leg-tri tri-amber">▲</span> [黃戒] 土石流推估可能發生</div>
         </div>
+        <div class="legend-source">門檻依據：經濟部水利署淹水潛勢分級／水保署 RT 基準值</div>
       </div>
 
       <!-- HEC-RAS 未來 24 小時動態模擬播放器與雙水理分析圖表抽屜 -->
@@ -528,7 +583,7 @@
           autocomplete="off"
         />
         <p class="modal-hint">
-          授權碼僅儲存在您的瀏覽器本機 <code>localStorage</code> 中；若留空將自動連線免金鑰即時氣象服務顯示花蓮縣真實即時雨量。
+          安全提醒：授權碼僅暫存於瀏覽器 <code>sessionStorage</code>（關閉分頁即自動清除，降低 XSS 風險）；正式對外部署建議改由後端代理轉發 API，不於前端接觸金鑰。若留空將自動連線免金鑰即時氣象服務（Open-Meteo）。
         </p>
       </div>
       <div class="modal-footer">
@@ -538,42 +593,39 @@
     </form>
   </dialog>
 
-  <!-- 對話框 2：台灣淹水預估模式與 15m DEM 參數說明 -->
+  <!-- 對話框 2：模式限制、DEM 來源解析度與隱私聲明 -->
   <dialog id="dialog-model" class="modal-dialog">
     <form method="dialog" class="modal-box modal-wide">
       <div class="modal-header">
-        <h3>花蓮縣淹水預估模式與地理空間架構說明</h3>
+        <h3>模型限制、DEM 解析度、權責與隱私聲明</h3>
         <button class="modal-close" value="cancel" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body model-doc">
         <div class="doc-grid">
           <div class="doc-block">
-            <h4>1. 座標系統 (TWD97 / EPSG:3826)</h4>
+            <h4>1. 模型性質與不確定性區間 (±20%)</h4>
             <p>
-              全平台採用台灣本島標準二度分帶投影 <code>EPSG:3826</code>（中央經線 121°E、GRS80 橢球），
-              透過 <code>Proj4js</code> 進行即時空間運算、站點距離量測、IDW 雨量內插與公里格網繪製。
+              本平台所有淹水深度、面積、流速與土石流警戒皆屬<strong>簡化水理模型推估</strong>（參考水利署 SOBEK 2D 與 NCDR 概念架構），
+              未經全縣歷史災點逐格校正，畫面均附 <strong>±20% 不確定性區間</strong>，僅供防汛演練與輔助研判，不可取代官方警報。
             </p>
           </div>
           <div class="doc-block">
-            <h4>2. TGOS / 國土測繪中心線上底圖</h4>
+            <h4>2. 高程資料 (DEM) 來源與有效解析度</h4>
             <p>
-              串接內政部國土測繪中心 (NLSC / TGOS) WMTS 圖磚服務，提供臺灣通用電子地圖 (<code>EMAP</code>)、
-              灰階防汛底圖 (<code>EMAP2</code>)、正射影像航照 (<code>PHOTO2</code>) 與等高線圖 (<code>EMAP5</code>)。
+              線上高程採 AWS Terrarium RGB 圖磚（Zoom 12 有效解析度約 <strong>30 公尺</strong>，源自 SRTM/ALOS），
+              離線或未載入區域採用花蓮河谷 <strong>15 公尺網格微地形校正模型</strong>。
             </p>
           </div>
           <div class="doc-block">
-            <h4>3. 15m 數值高程模型 (DEM)</h4>
+            <h4>3. 抽水站效能與單位標準</h4>
             <p>
-              整合線上 Terrarium 高程圖磚（與 Google Earth SRTM/ALOS 地形同源）及花蓮縣 15m 微地形精校模型，
-              涵蓋美崙溪、南濱、吉安溪、七腳川溪、花蓮溪口、壽豐、鳳林、光復馬太鞍溪及玉里秀姑巒溪低窪地形。
+              全系統流量單位統一採用 <code>m³/s</code>（立方公尺／秒）。抽水站運轉機組、開度與效能（如 95%）為<strong>模型假設參數</strong>，並非縣府即時 SCADA 感測回傳值。
             </p>
           </div>
           <div class="doc-block">
-            <h4>4. 台灣防災淹水預估模式 (參考 SOBEK / NCDR)</h4>
+            <h4>4. 隱私與第三方連線揭露</h4>
             <p>
-              參考經濟部水利署 <strong>SOBEK 2D 淹水潛勢模式</strong> 與國家災害防救科技中心 (NCDR) 都會內水預警架構：
-              採 <strong>IDW 空間雨量內插 → SCS-CN 有效逕流 → 下水道與抽水站 (CMS) 抽排扣除 → 外海潮位頂托 → 15m DEM 蓄水深演算</strong>。
-              水深 ≥ 15 cm 標示為<span class="text-red">紅色已淹水區</span>；結合未來 24 小時預估雨量與低窪擴散標示為<span class="text-amber">橘黃色建議撤離區</span>。
+              本網頁為純前端應用，無追蹤 Cookie；瀏覽時會向國土測繪中心 (NLSC)、Open-Meteo、USGS 地震服務、AWS Terrarium 及（選擇性）氣象署發出請求，您的連線 IP 會依各服務隱私政策記錄。
             </p>
           </div>
         </div>
@@ -584,6 +636,6 @@
     </form>
   </dialog>
 
-  <script src="js/bundle.js?v=20261221g" defer></script>
+  <script src="js/bundle.js?v=20261221h" defer></script>
 </body>
 </html>

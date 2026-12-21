@@ -12,6 +12,7 @@ const files = [
   'flood-engine.js',
   'river-sim-engine.js',
   'cwa-api.js',
+  'hazard-api.js',
   'app.js',
 ];
 

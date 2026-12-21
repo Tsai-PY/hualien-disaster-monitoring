@@ -1,9 +1,9 @@
 /**
  * 中央氣象署 Open Data (O-A0002-001) + Open-Meteo 免金鑰即時氣象雨量串接模組
- * 優先順序：
- * 1. 若使用者已設定中央氣象署 Open Data API Authorization Key -> 直接連線氣象署 O-A0002-001
- * 2. 若未設定金鑰 -> 自動連線免金鑰之 Open-Meteo 即時氣象觀測與未來 24h 預報（真實反映高雄當下有無下雨）
- * 3. 若完全離線無法連線 -> 顯示 0 mm 正常待命，不在即時模式偽造假淹水
+ * 專家安全規範：
+ * 1. API 金鑰預設改存於 sessionStorage（關閉分頁即清除，降低 XSS 持久化風險）
+ * 2. 連線失敗或離線時回傳 status: 'unavailable' 與空測站陣列，絕不回傳假 0 mm 誤導為安全
+ * 3. 完整回傳資料更新時間 updatedAt，供前端判斷是否超過 20 分鐘過期
  */
 
 import { RAIN_STATIONS } from './kaohsiung-data.js';
@@ -13,7 +13,7 @@ const STORAGE_KEY_CWA = 'hl_disaster_cwa_api_key';
 
 export function getSavedCwaApiKey() {
   try {
-    return localStorage.getItem(STORAGE_KEY_CWA) || '';
+    return sessionStorage.getItem(STORAGE_KEY_CWA) || '';
   } catch {
     return '';
   }
@@ -21,10 +21,12 @@ export function getSavedCwaApiKey() {
 
 export function saveCwaApiKey(key) {
   try {
-    if (key) localStorage.setItem(STORAGE_KEY_CWA, key.trim());
-    else localStorage.removeItem(STORAGE_KEY_CWA);
+    // 清除舊版可能殘留於 localStorage 的金鑰，降低 XSS 持久暴露風險
+    localStorage.removeItem(STORAGE_KEY_CWA);
+    if (key && key.trim()) sessionStorage.setItem(STORAGE_KEY_CWA, key.trim());
+    else sessionStorage.removeItem(STORAGE_KEY_CWA);
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
   }
 }
 
@@ -35,33 +37,35 @@ function parseRainVal(val) {
 }
 
 /**
- * 透過免金鑰 Open-Meteo API 批次抓取高雄市 14 站真實過去 24h 與未來 24h 逐時降雨量
+ * 透過免金鑰 Open-Meteo API 批次抓取花蓮縣 13 站真實過去 24h 與未來 24h 逐時降雨量
  */
 async function fetchOpenMeteoKaohsiungRainfall(notePrefix = '') {
   const lats = RAIN_STATIONS.map((s) => s.lat.toFixed(4)).join(',');
   const lngs = RAIN_STATIONS.map((s) => s.lng.toFixed(4)).join(',');
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&hourly=precipitation&past_days=1&forecast_days=2&timezone=Asia%2FTaipei`;
 
-  const resp = await fetch(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  const resp = await fetch(url, { signal: controller.signal });
+  clearTimeout(timer);
   if (!resp.ok) {
     throw new Error(`Open-Meteo HTTP ${resp.status}`);
   }
   const raw = await resp.json();
   const list = Array.isArray(raw) ? raw : [raw];
 
-  // 以台灣時間 (Asia/Taipei) 找最接近當下整點索引
   const now = new Date();
-  const taipeiNowStr = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-  })
-    .format(now)
-    .replace(' ', 'T') + ':00';
+  const taipeiNowStr =
+    new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+    })
+      .format(now)
+      .replace(' ', 'T') + ':00';
 
-  let avgSeries = null;
   const pastSumByHour = new Array(24).fill(0);
   const futureSumByHour = new Array(24).fill(0);
 
@@ -102,39 +106,18 @@ async function fetchOpenMeteoKaohsiungRainfall(notePrefix = '') {
     };
   });
 
-  // 建立真實的過去 24h + 未來 24h 逐時平均序列供圖表直接繪製
-  const labels = [];
-  const pastHourly = [];
-  const futureHourly = [];
-  const n = stations.length || 1;
-  for (let i = -23; i <= 24; i++) {
-    if (i === 0) labels.push('現在');
-    else if (i < 0) labels.push(`${i}h`);
-    else labels.push(`+${i}h`);
-
-    if (i <= 0) {
-      const val = Math.round((pastSumByHour[i + 23] / n) * 10) / 10;
-      pastHourly.push(val);
-      futureHourly.push(i === 0 ? val : null);
-    } else {
-      const val = Math.round((futureSumByHour[i - 1] / n) * 10) / 10;
-      pastHourly.push(null);
-      futureHourly.push(val);
-    }
-  }
-  avgSeries = { labels, pastHourly, futureHourly };
-
   return {
+    status: 'ok',
     source: 'open-meteo-live',
-    statusMessage: `${notePrefix}已連線即時氣象觀測（花蓮 13 鄉鎮真實即時雨量）`,
+    statusMessage: `${notePrefix}即時氣象觀測（Open-Meteo 花蓮 13 鄉鎮）`,
     updatedAt: now,
     stations,
-    hourlySeries: avgSeries,
   };
 }
 
 /**
  * 呼叫中央氣象署 O-A0002-001 自動雨量站 API（未設金鑰時改抓真實 Open-Meteo 即時雨量）
+ * 若所有即時來源皆失敗，回傳 status: 'unavailable'（絕不偽造 0 mm）
  */
 export async function fetchCwaKaohsiungRainfall(apiKey) {
   if (apiKey && apiKey.trim()) {
@@ -143,19 +126,20 @@ export async function fetchCwaKaohsiungRainfall(apiKey) {
     )}&format=JSON`;
 
     try {
-      const resp = await fetch(url, { mode: 'cors' });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      const resp = await fetch(url, { mode: 'cors', signal: controller.signal });
+      clearTimeout(timer);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
       const rawStations = json?.records?.Station || [];
-      const khStations = rawStations.filter(
-        (s) => s?.GeoInfo?.CountyName === '花蓮縣'
-      );
+      const hlStations = rawStations.filter((s) => s?.GeoInfo?.CountyName === '花蓮縣');
 
-      if (khStations.length === 0) {
+      if (hlStations.length === 0) {
         throw new Error('回傳資料中無花蓮縣測站');
       }
 
-      const mapped = khStations
+      const mapped = hlStations
         .map((s) => {
           const wgs84 =
             (s.GeoInfo?.Coordinates || []).find((c) => c.CoordinateName === 'WGS84') ||
@@ -196,52 +180,40 @@ export async function fetchCwaKaohsiungRainfall(apiKey) {
       mapped.sort((a, b) => b.rain24h - a.rain24h || b.rain1h - a.rain1h);
 
       return {
+        status: 'ok',
         source: 'cwa-live',
-        statusMessage: `已連線中央氣象署 O-A0002-001（共 ${mapped.length} 處花蓮測站）`,
+        statusMessage: `中央氣象署 O-A0002-001（花蓮 ${mapped.length} 站）`,
         updatedAt: new Date(),
         stations: mapped.slice(0, 42),
-        hourlySeries: null,
       };
     } catch (err) {
-      // 氣象署 API 失敗時嘗試免金鑰即時氣象，避免偽造假淹水
       try {
-        return await fetchOpenMeteoKaohsiungRainfall(`氣象署連線異常(${err.message})，改用`);
+        return await fetchOpenMeteoKaohsiungRainfall(`氣象署異常(${err.message})，改用`);
       } catch {
-        return buildZeroDryFallback(`無法連線氣象服務 (${err.message})，顯示無雨待命`);
+        return buildUnavailableResult(`氣象署與備援氣象皆連線失敗（${err.message}）`);
       }
     }
   }
 
-  // 未設定氣象署金鑰時，自動抓取免金鑰即時氣象觀測資料（真實反映高雄目前是否下雨）
   try {
     return await fetchOpenMeteoKaohsiungRainfall('');
-  } catch {
-    return buildZeroDryFallback('離線模式（目前顯示無雨待命，可切換模擬模式測試）');
+  } catch (err) {
+    return buildUnavailableResult(
+      `即時氣象連線失敗（${err.name === 'AbortError' ? '連線逾時' : err.message}）`
+    );
   }
 }
 
 /**
- * 離線備援：顯示 0 mm 正常無雨狀態，不在即時模式虛構淹水資料
+ * 無法取得資料時之標準回傳（絕不回傳 0 mm 以免誤導為安全）
  */
-export function buildZeroDryFallback(statusMessage) {
-  const now = new Date();
-  const stations = RAIN_STATIONS.map((st) => ({
-    ...st,
-    rain10m: 0,
-    rain1h: 0,
-    rain3h: 0,
-    rain24h: 0,
-    forecast24h: 0,
-    obsTime: now.toISOString(),
-    isLiveCwa: false,
-  }));
-
+export function buildUnavailableResult(statusMessage) {
   return {
-    source: 'offline-dry',
+    status: 'unavailable',
+    source: 'unavailable',
     statusMessage,
-    updatedAt: now,
-    stations,
-    hourlySeries: null,
+    updatedAt: null,
+    stations: [],
   };
 }
 
@@ -268,58 +240,10 @@ export function buildSimulatedRainfall({ rain1h, rain24h, forecast24h }) {
   });
 
   return {
+    status: 'simulation',
     source: 'simulation',
-    statusMessage: `降雨模擬模式（時雨量 ${rain1h} mm / 24h ${rain24h} mm / 預估 ${forecast24h} mm）`,
+    statusMessage: `模擬模式（24h ${rain24h} mm / 預估 ${forecast24h} mm）`,
     updatedAt: now,
     stations,
-    hourlySeries: null,
   };
-}
-
-/**
- * 產生「過去 24 小時逐時雨量 + 未來 24 小時預估逐時雨量」時間序列供 Chart.js 繪製
- */
-export function buildHourlyRainSeries(avgRain1h, avgRain24h, avgForecast24h) {
-  const labels = [];
-  const pastHourly = [];
-  const futureHourly = [];
-
-  const pastWeights = [];
-  for (let i = 0; i < 24; i++) {
-    const progress = i / 23;
-    const w = 0.25 + 0.75 * Math.sin(progress * Math.PI * 0.85) + (i >= 20 ? 0.65 : 0);
-    pastWeights.push(w);
-  }
-  const pastSum = pastWeights.reduce((a, b) => a + b, 0);
-
-  const futureWeights = [];
-  for (let i = 0; i < 24; i++) {
-    const progress = i / 23;
-    const w = 1.2 * Math.exp(-progress * 1.4) + 0.25 * Math.sin(progress * Math.PI);
-    futureWeights.push(w);
-  }
-  const futureSum = futureWeights.reduce((a, b) => a + b, 0);
-
-  for (let i = -23; i <= 24; i++) {
-    if (i === 0) labels.push('現在');
-    else if (i < 0) labels.push(`${i}h`);
-    else labels.push(`+${i}h`);
-
-    if (i <= 0) {
-      const idx = i + 23;
-      const val =
-        idx === 23
-          ? Math.round(avgRain1h * 10) / 10
-          : Math.round(((pastWeights[idx] / pastSum) * avgRain24h) * 10) / 10;
-      pastHourly.push(val);
-      futureHourly.push(idx === 23 ? val : null);
-    } else {
-      const idx = i - 1;
-      const val = Math.round(((futureWeights[idx] / futureSum) * avgForecast24h) * 10) / 10;
-      pastHourly.push(null);
-      futureHourly.push(val);
-    }
-  }
-
-  return { labels, pastHourly, futureHourly };
 }

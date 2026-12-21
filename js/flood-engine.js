@@ -89,7 +89,7 @@ export class DemElevationService {
       const g = tileData[idx + 1];
       const b = tileData[idx + 2];
       const elev = r * 256 + g + b / 256 - 32768;
-      return { elev: Math.round(elev * 10) / 10, source: 'Google/SRTM 15m DEM' };
+      return { elev: Math.round(elev * 10) / 10, source: 'Terrarium DEM (約30m)' };
     }
 
     // 背景非同步觸發該圖磚下載以供下次精準讀取
@@ -124,7 +124,7 @@ export class DemElevationService {
 
     return {
       elev: Math.round(Math.max(0.2, baseElev + micro) * 10) / 10,
-      source: '花蓮15m精校DEM',
+      source: '花蓮微地形模型 (15m網格)',
     };
   }
 }
@@ -350,6 +350,21 @@ export function runFloodSimulation({
         ? generateOrganicFloodPolygon(zone, evacScale, 32, zone.id.charCodeAt(3) + 17)
         : null;
 
+    const depthMinCm = Math.round(currentDepthCm * 0.8);
+    const depthMaxCm = Math.round(currentDepthCm * 1.2);
+    const futureMinCm = Math.round(futureDepthCm * 0.8);
+    const futureMaxCm = Math.round(futureDepthCm * 1.2);
+
+    // 依經濟部水利署淹水潛勢分級標準：>=30cm 為達淹水警戒門檻，15-30cm 為路面輕度積水
+    const hazardGrade =
+      currentDepthCm >= 100
+        ? '高度危險 (≥100cm)'
+        : currentDepthCm >= 50
+        ? '嚴重淹水 (50–100cm)'
+        : currentDepthCm >= 30
+        ? '水利署警戒 (30–50cm)'
+        : '路面輕度積水 (15–30cm)';
+
     const result = {
       ...zone,
       localRain1h: Math.round(rain.rain1h * 10) / 10,
@@ -358,7 +373,12 @@ export function runFloodSimulation({
       effectiveDrainCap: Math.round(effectiveDrainCap * 10) / 10,
       pumpReliefMmHr: Math.round(pumpReliefMmHr * 10) / 10,
       currentDepthCm,
+      depthMinCm,
+      depthMaxCm,
       futureDepthCm,
+      futureMinCm,
+      futureMaxCm,
+      hazardGrade,
       floodAreaHa,
       evacAreaHa,
       affectedHouseholds,
@@ -366,11 +386,12 @@ export function runFloodSimulation({
       floodPolygon,
       evacPolygon,
       isFlooded: currentDepthCm >= 15,
-      needsEvacuation: futureDepthCm >= 28 || currentDepthCm >= 25,
+      isWraAlert: currentDepthCm >= 30,
+      needsEvacuation: futureDepthCm >= 30 || currentDepthCm >= 30,
       evacLevel:
-        currentDepthCm >= 50 || futureDepthCm >= 65
-          ? '強制撤離準備'
-          : '預防性撤離',
+        currentDepthCm >= 50 || futureDepthCm >= 70
+          ? '推估高度撤離風險'
+          : '推估預防性撤離',
     };
 
     allZoneResults.push(result);
@@ -392,13 +413,13 @@ export function runFloodSimulation({
     const ratioPct = Math.round((effective24h / dz.rtMm) * 100);
 
     let status = 'normal';
-    let statusText = '正常監控';
+    let statusText = '低於警戒基準';
     if (effective24h >= dz.rtMm || rain.rain1h >= 115) {
       status = 'occurred';
-      statusText = '已發生（紅色警戒）';
+      statusText = '推估高風險（模擬紅戒）';
     } else if (effective24h >= dz.rtMm * 0.65 || projected24h >= dz.rtMm || rain.rain1h >= 75) {
       status = 'possible';
-      statusText = '可能發生（黃色警戒）';
+      statusText = '推估可能發生（模擬黃戒）';
     }
 
     const item = {

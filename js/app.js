@@ -41,15 +41,18 @@ import {
   saveCwaApiKey,
   fetchCwaKaohsiungRainfall,
   buildSimulatedRainfall,
-  buildHourlyRainSeries,
 } from './cwa-api.js';
+import { fetchHualienEarthquakes } from './hazard-api.js';
 
 initProjections();
 
 // 應用程式狀態
 const state = {
   mode: 'live', // 'live' | 'simulation'
+  dataStatus: 'loading', // 'loading' | 'ok' | 'unavailable' | 'simulation'
+  lastLiveUpdatedAt: null,
   stations: [],
+  earthquakes: { status: 'loading', source: '', events: [], updatedAt: null },
   pumpingStations: PUMPING_STATIONS.map((p) => ({ ...p })),
   floodGates: FLOOD_GATES.map((g) => ({ ...g })),
   simParams: {
@@ -220,10 +223,116 @@ function initMap() {
   });
 }
 
+function formatTimeHHMM(date) {
+  if (!date) return '—';
+  return date.toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
+}
+
+function updateModeWatermark() {
+  const wm = document.getElementById('map-mode-watermark');
+  if (!wm) return;
+  if (state.mode === 'simulation') {
+    wm.className = 'map-mode-watermark sim';
+    wm.textContent = `🧪 模擬演練模式・非即時災情（T+${state.riverSim.activeHour.toFixed(1)}h｜24h雨量 ${state.simParams.rain24h} mm）`;
+  } else if (state.dataStatus === 'unavailable') {
+    wm.className = 'map-mode-watermark error';
+    wm.textContent = '⚠ 氣象連線失敗・資料無法取得（切勿視為安全）';
+  } else {
+    const tStr = formatTimeHHMM(state.lastLiveUpdatedAt);
+    wm.className = 'map-mode-watermark live';
+    wm.textContent = `📡 即時氣象驅動・水理模型推估（非現場實測｜更新 ${tStr}）`;
+  }
+}
+
+function checkDataFreshness() {
+  if (state.mode !== 'live' || state.dataStatus !== 'ok' || !state.lastLiveUpdatedAt) return;
+  const ageMin = (Date.now() - state.lastLiveUpdatedAt.getTime()) / 60000;
+  const banner = document.getElementById('data-alert-banner');
+  const text = document.getElementById('data-alert-banner-text');
+  if (ageMin >= 20) {
+    banner?.classList.remove('hidden');
+    if (text) {
+      text.textContent = `⚠ 即時氣象資料已過期（最後更新於 ${formatTimeHHMM(state.lastLiveUpdatedAt)}，超過 20 分鐘），請重新同步`;
+    }
+  }
+}
+
+function renderUnavailableState(reason) {
+  state.dataStatus = 'unavailable';
+  state.stations = [];
+  state.lastResult = null;
+
+  const banner = document.getElementById('data-alert-banner');
+  const bannerText = document.getElementById('data-alert-banner-text');
+  banner?.classList.remove('hidden');
+  if (bannerText) {
+    const lastStr = state.lastLiveUpdatedAt ? `（上次成功：${formatTimeHHMM(state.lastLiveUpdatedAt)}）` : '';
+    bannerText.textContent = `⚠ ${reason}${lastStr} — 無法取得即時資料，切勿視為無災情`;
+  }
+
+  document.getElementById('kpi-max-1h').textContent = '—';
+  document.getElementById('kpi-max-1h-station').textContent = '無法取得';
+  document.getElementById('kpi-max-24h').textContent = '—';
+  document.getElementById('kpi-avg-24h').textContent = '無法取得';
+  document.getElementById('kpi-max-fc').textContent = '—';
+  document.getElementById('kpi-avg-fc').textContent = '無法取得';
+  document.getElementById('station-count').textContent = '—';
+  document.getElementById('station-list').innerHTML =
+    '<div class="empty-state text-red">⚠ 無法連線取得測站雨量，請點擊上方「立即重試」</div>';
+
+  const pill = document.getElementById('global-alert-pill');
+  pill.style.color = '#fca5a5';
+  pill.style.background = 'rgba(220,38,38,0.22)';
+  pill.style.borderColor = '#ef4444';
+  document.getElementById('global-alert-text').textContent = '資料無法取得';
+  document.getElementById('data-source-badge').textContent = reason;
+
+  document.getElementById('debris-occurred-pill').textContent = '紅戒 —';
+  document.getElementById('debris-possible-pill').textContent = '黃戒 —';
+  document.getElementById('debris-zone-list').innerHTML =
+    '<div class="empty-state text-red">⚠ 缺少即時雨量資料，無法推估土石流警戒（非安全狀態）</div>';
+
+  document.getElementById('flooded-count-pill').textContent = '—';
+  document.getElementById('summary-flood-area').textContent = '—';
+  document.getElementById('summary-max-depth').textContent = '無法取得';
+  document.getElementById('flooded-zone-list').innerHTML =
+    '<div class="empty-state text-red">⚠ 缺少即時雨量資料，無法推估積淹水範圍（切勿視為安全）</div>';
+
+  document.getElementById('evac-count-pill').textContent = '—';
+  document.getElementById('summary-evac-people').textContent = '—';
+  document.getElementById('evac-zone-list').innerHTML =
+    '<div class="empty-state text-red">⚠ 無法取得推估資料，請直接查閱花蓮縣政府與消防局公告</div>';
+
+  document.getElementById('pump-active-count').textContent = '—';
+  document.getElementById('gate-closed-count').textContent = '—';
+  document.getElementById('summary-pump-cms').textContent = '—';
+  document.getElementById('summary-closed-gates').textContent = '—';
+
+  layerGroups.evac?.clearLayers();
+  layerGroups.flood?.clearLayers();
+  layerGroups.rain?.clearLayers();
+  layerGroups.hecras?.clearLayers();
+  updateModeWatermark();
+  updateScreenReaderSummary();
+}
+
+function updateScreenReaderSummary() {
+  const el = document.getElementById('sr-disaster-summary');
+  if (!el) return;
+  if (state.dataStatus === 'unavailable') {
+    el.textContent = '警告：目前無法連線取得花蓮縣即時氣象資料，切勿視為安全狀態，請改看花蓮縣政府與消防局官方公告。';
+    return;
+  }
+  const r = state.lastResult;
+  if (!r) return;
+  const modeTxt = state.mode === 'simulation' ? '模擬演練模式（非即時災情）' : '即時氣象驅動模型推估';
+  el.textContent = `目前為${modeTxt}。花蓮縣模型推估積淹水區 ${r.summary.totalFloodedCount} 處，最大推估水深 ${r.summary.maxDepthCm} 公分，推估建議撤離區 ${r.summary.totalEvacCount} 處，土石流紅戒推估 ${r.summary.debrisOccurredCount} 處、黃戒推估 ${r.summary.debrisPossibleCount} 處。緊急救援請撥 119 或 110。`;
+}
+
 // ================= 2. 執行淹水預估運算並更新全系統 =================
 function recomputeAndRender() {
+  if (!state.stations.length) return;
   const maxRain24 = state.stations.reduce((m, s) => Math.max(m, s.rain24h || 0), 0);
-  // 即時模式依實際天氣決定正常潮位 (晴朗正常潮位 0.4m，豪雨時才計入暴潮增水)
   const liveTide = maxRain24 >= 200 ? 1.0 : maxRain24 >= 80 ? 0.65 : 0.4;
   const tideLevel = state.mode === 'simulation' ? state.simParams.tideLevel : liveTide;
   const pumpEff = state.mode === 'simulation' ? state.simParams.pumpEfficiency : 100;
@@ -244,6 +353,8 @@ function recomputeAndRender() {
   renderEvacuationZones(result);
   renderInfraLists(result);
   renderMapLayers(result);
+  updateModeWatermark();
+  updateScreenReaderSummary();
 }
 
 // ================= 3. 渲染左側儀表板 =================
@@ -300,15 +411,15 @@ function renderRainfallDashboard() {
 
 function renderDebrisFlowDashboard(result) {
   const { debrisOccurred, debrisPossible, debrisZones, summary } = result;
-  document.getElementById('debris-occurred-pill').textContent = `已發生 ${summary.debrisOccurredCount}`;
-  document.getElementById('debris-possible-pill').textContent = `可能 ${summary.debrisPossibleCount}`;
+  document.getElementById('debris-occurred-pill').textContent = `紅戒 ${summary.debrisOccurredCount}`;
+  document.getElementById('debris-possible-pill').textContent = `黃戒 ${summary.debrisPossibleCount}`;
   document.getElementById('summary-debris-total').textContent = debrisZones.length;
 
   const container = document.getElementById('debris-zone-list');
   const activeAlerts = [...debrisOccurred, ...debrisPossible];
   if (!activeAlerts.length) {
     container.innerHTML =
-      '<div class="empty-state">目前花蓮縣各土石流潛勢溪流均低於警戒基準值（已發生 0 處、可能發生 0 處）</div>';
+      '<div class="empty-state">模型推估：目前低於水保署警戒基準值（紅戒 0、黃戒 0）</div>';
     return;
   }
 
@@ -319,7 +430,7 @@ function renderDebrisFlowDashboard(result) {
       <div class="zone-item ${isOcc ? 'flood-item' : 'evac-item'}" data-lat="${dz.lat}" data-lng="${dz.lng}">
         <div class="zone-top">
           <span class="zone-name">▲ ${dz.name}</span>
-          <span class="depth-tag ${isOcc ? 'red' : 'amber'}">${isOcc ? '已發生' : '可能發生'}</span>
+          <span class="depth-tag ${isOcc ? 'red' : 'amber'}">${isOcc ? '推估紅戒' : '推估黃戒'}</span>
         </div>
         <div class="zone-meta">
           <span class="mono-val">${dz.id} · RT ${dz.rtMm}mm</span>
@@ -341,12 +452,15 @@ function renderFloodedZones(result) {
   const { floodedZones, summary } = result;
   document.getElementById('flooded-count-pill').textContent = `${summary.totalFloodedCount} 處`;
   document.getElementById('summary-flood-area').textContent = summary.totalFloodAreaHa.toFixed(1);
-  document.getElementById('summary-max-depth').textContent = summary.maxDepthCm;
+  document.getElementById('summary-max-depth').textContent =
+    summary.maxDepthCm > 0
+      ? `${summary.maxDepthCm} cm (${Math.round(summary.maxDepthCm * 0.8)}–${Math.round(summary.maxDepthCm * 1.2)})`
+      : '0 cm';
 
   const container = document.getElementById('flooded-zone-list');
   if (!floodedZones.length) {
     container.innerHTML =
-      '<div class="empty-state">目前花蓮縣各流域均低於積淹水警戒值 (&lt;15 cm)</div>';
+      '<div class="empty-state">模型推估：目前各流域均低於積水門檻（&lt;15 cm；水利署警戒為 30 cm）</div>';
     return;
   }
 
@@ -356,12 +470,11 @@ function renderFloodedZones(result) {
       <div class="zone-item flood-item" data-lat="${z.lat}" data-lng="${z.lng}">
         <div class="zone-top">
           <span class="zone-name">${z.name}</span>
-          <span class="depth-tag red">水深 ${z.currentDepthCm} cm</span>
+          <span class="depth-tag red">推估 ${z.currentDepthCm}cm (${z.depthMinCm}–${z.depthMaxCm})</span>
         </div>
         <div class="zone-meta">
-          <span>面積 ${z.floodAreaHa} ha</span>
-          <span>最低高程 ${z.minElev} m</span>
-          <span>影響約 ${z.affectedHouseholds.toLocaleString()} 戶</span>
+          <span>${z.hazardGrade}</span>
+          <span>面積 ${z.floodAreaHa} ha (±20%)</span>
         </div>
         <div class="zone-meta mono-val">
           <span>TWD97: ${formatTwd97(z.e, z.n)}</span>
@@ -386,7 +499,7 @@ function renderEvacuationZones(result) {
   const container = document.getElementById('evac-zone-list');
   if (!evacuationZones.length) {
     container.innerHTML =
-      '<div class="empty-state">目前無須啟動預防性撤離之低窪警戒區域</div>';
+      '<div class="empty-state">模型推估：目前無達水利署 ≥30cm 警戒之建議撤離區</div>';
     return;
   }
 
@@ -399,8 +512,8 @@ function renderEvacuationZones(result) {
           <span class="depth-tag amber">${z.evacLevel}</span>
         </div>
         <div class="zone-meta">
-          <span>未來預估水深 ${z.futureDepthCm} cm</span>
-          <span>建議收容：${z.shelter} (${z.shelterDistM}m)</span>
+          <span>未來推估 ${z.futureDepthCm}cm (${z.futureMinCm}–${z.futureMaxCm})</span>
+          <span>參考收容：${z.shelter} (${z.shelterDistM}m)</span>
         </div>
       </div>`
     )
@@ -431,7 +544,7 @@ function renderInfraLists(result) {
           <span class="status-badge status-${p.status}">${p.statusText}</span>
         </div>
         <div class="infra-meta">
-          <span class="mono-val">機組 ${p.activePumps}/${p.totalPumps} · ${p.currentCms}/${p.capacityCms} CMS · 水位 ${p.waterLevelM}m</span>
+          <span class="mono-val">機組 ${p.activePumps}/${p.totalPumps} · ${p.currentCms}/${p.capacityCms} m³/s · 水位 ${p.waterLevelM}m</span>
           <button class="pump-toggle-btn" data-pump-id="${p.id}" type="button" title="模擬切換抽水站啟閉狀態">
             ${p.enabled ? '模擬停機' : '恢復運轉'}
           </button>
@@ -675,7 +788,7 @@ function renderMapLayers(result) {
             <span>運作狀態</span><strong>${p.statusText}</strong>
             <span>所屬流域</span><strong>${p.basin}</strong>
             <span>運轉機組</span><strong class="mono-val">${p.activePumps} / ${p.totalPumps} 部</strong>
-            <span>即時抽排量</span><strong class="mono-val">${p.currentCms} / ${p.capacityCms} CMS</strong>
+            <span>即時抽排量</span><strong class="mono-val">${p.currentCms} / ${p.capacityCms} m³/s</strong>
             <span>前池水位</span><strong class="mono-val">${p.waterLevelM} m</strong>
             <span>TWD97 (3826)</span><strong class="mono-val">${formatTwd97(p.e, p.n)}</strong>
           </div>
@@ -986,6 +1099,60 @@ function syncSimulationAtHour(hour) {
   recomputeAndRender();
 }
 
+// ================= 4.8 花蓮周邊即時地震與海嘯資訊 =================
+async function loadEarthquakes() {
+  const sumEl = document.getElementById('eq-summary-text');
+  const listEl = document.getElementById('eq-list');
+  if (sumEl) sumEl.textContent = '更新花蓮周邊地震資料中...';
+
+  const res = await fetchHualienEarthquakes();
+  state.earthquakes = res;
+
+  if (res.status !== 'ok') {
+    if (sumEl) sumEl.textContent = `⚠ ${res.source}（請查閱氣象署官網）`;
+    if (listEl) {
+      listEl.innerHTML =
+        '<div class="empty-state text-red">⚠ 無法取得即時地震資訊，請點擊下方氣象署連結確認</div>';
+    }
+    return;
+  }
+
+  const latest = res.events[0];
+  if (!latest) {
+    if (sumEl) sumEl.textContent = `近期花蓮周邊無 M≥2.5 顯著地震（更新 ${formatTimeHHMM(res.updatedAt)}）`;
+    if (listEl) listEl.innerHTML = '<div class="empty-state">近期無顯著有感地震記錄</div>';
+    return;
+  }
+
+  if (sumEl) {
+    sumEl.textContent = `最新 M${latest.mag} (${latest.depthKm}km)｜${latest.tsunamiAlert}`;
+  }
+  if (listEl) {
+    listEl.innerHTML = res.events
+      .slice(0, 3)
+      .map((ev) => {
+        const tStr = ev.time
+          ? ev.time.toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+          : '—';
+        const magClass = ev.mag >= 5 ? 'text-red' : ev.mag >= 4 ? 'text-amber' : 'text-sky';
+        return `<div class="eq-item" data-lat="${ev.lat}" data-lng="${ev.lng}" style="cursor:pointer">
+          <span><strong class="mono-val ${magClass}">M${ev.mag}</strong> ${ev.place}</span>
+          <span class="mono-val text-dim">${ev.depthKm}km · ${tStr}</span>
+        </div>`;
+      })
+      .join('');
+    listEl.querySelectorAll('.eq-item').forEach((row) => {
+      row.addEventListener('click', () => {
+        const lat = Number(row.dataset.lat);
+        const lng = Number(row.dataset.lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          map.flyTo([lat, lng], 11, { duration: 0.7 });
+        }
+      });
+    });
+  }
+}
+
 // ================= 5. 資料載入與事件綁定 =================
 async function loadLiveRainfall() {
   stopRiverPlayback();
@@ -996,19 +1163,29 @@ async function loadLiveRainfall() {
   document.getElementById('map')?.classList.remove('view-3d');
   document.getElementById('btn-toggle-3d')?.classList.remove('active');
   state.simParams.is3dView = false;
-  document.getElementById('data-source-badge').textContent = '連線氣象署中...';
+  document.getElementById('data-source-badge').textContent = '連線即時氣象中...';
 
   const key = getSavedCwaApiKey();
   const data = await fetchCwaKaohsiungRainfall(key);
+  if (data.status !== 'ok' || !data.stations.length) {
+    renderUnavailableState(data.statusMessage);
+    renderHecRasFrame(0);
+    return;
+  }
+
+  document.getElementById('data-alert-banner')?.classList.add('hidden');
+  state.dataStatus = 'ok';
+  state.lastLiveUpdatedAt = data.updatedAt || new Date();
   state.stations = data.stations;
-  state.liveHourlySeries = data.hourlySeries || null;
-  state.sourceMessage = data.statusMessage;
+  state.sourceMessage = `${data.statusMessage}（更新 ${formatTimeHHMM(state.lastLiveUpdatedAt)}）`;
   recomputeAndRender();
   renderHecRasFrame(0);
 }
 
 function applySimulationMode(autoFocusRiver = false) {
   state.mode = 'simulation';
+  state.dataStatus = 'simulation';
+  document.getElementById('data-alert-banner')?.classList.add('hidden');
   document.getElementById('btn-mode-sim').classList.add('active');
   document.getElementById('btn-mode-live').classList.remove('active');
   document.getElementById('sim-panel').classList.remove('hidden');
@@ -1221,6 +1398,18 @@ function bindEvents() {
   document.getElementById('mob-tab-map')?.addEventListener('click', () => setMobView('map'));
   document.getElementById('mob-tab-sim')?.addEventListener('click', () => setMobView('sim'));
 
+  // 重試連線、更新地震與高對比無障礙切換
+  document.getElementById('btn-retry-live')?.addEventListener('click', loadLiveRainfall);
+  document.getElementById('btn-sync-eq')?.addEventListener('click', loadEarthquakes);
+  document.getElementById('btn-high-contrast')?.addEventListener('click', (e) => {
+    const enabled = document.body.classList.toggle('high-contrast');
+    e.currentTarget.setAttribute('aria-pressed', String(enabled));
+    e.currentTarget.textContent = enabled ? '標準配色' : '高對比';
+  });
+
+  // 每 30 秒檢查即時資料是否超過 20 分鐘過期
+  setInterval(checkDataFreshness, 30000);
+
   // PWA 離線提示與 Service Worker 註冊
   const updateOfflineStatus = () => {
     document.getElementById('offline-banner')?.classList.toggle('hidden', navigator.onLine);
@@ -1368,6 +1557,7 @@ function bootstrap() {
   syncSimInputsToUi();
   startClock();
   loadLiveRainfall();
+  loadEarthquakes();
 }
 
 if (document.readyState === 'loading') {
