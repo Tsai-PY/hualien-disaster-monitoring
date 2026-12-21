@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hualien-disaster-gis-v3';
+const CACHE_NAME = 'hualien-disaster-gis-v4';
 const APP_SHELL = [
   './',
   './index.html',
