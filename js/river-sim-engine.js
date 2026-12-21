@@ -381,8 +381,8 @@ export function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   if (!canvas || !stateAtHour) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = canvas.getBoundingClientRect();
-  const w = Math.max(220, rect.width || 300);
-  const h = Math.max(76, rect.height || 82);
+  const w = Math.max(130, rect.width || 156);
+  const h = Math.max(58, rect.height || 64);
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -391,7 +391,7 @@ export function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const pad = { top: 8, right: 10, bottom: 18, left: 34 };
+  const pad = { top: 6, right: 6, bottom: 14, left: 26 };
   const pw = w - pad.left - pad.right;
   const ph = h - pad.top - pad.bottom;
 
@@ -407,24 +407,24 @@ export function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
   ctx.lineWidth = 1;
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '10px "JetBrains Mono", monospace';
+  ctx.font = '8.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'right';
-  for (let i = 0; i <= 3; i++) {
-    const val = minElev + ((maxElev - minElev) * i) / 3;
+  for (let i = 0; i <= 2; i++) {
+    const val = minElev + ((maxElev - minElev) * i) / 2;
     const y = yOf(val);
     ctx.beginPath();
     ctx.moveTo(pad.left, y);
     ctx.lineTo(w - pad.right, y);
     ctx.stroke();
-    ctx.fillText(`${Math.round(val)}m`, pad.left - 5, y + 3);
+    ctx.fillText(`${Math.round(val)}m`, pad.left - 3, y + 3);
   }
 
   // X 軸刻度 (里程 km)
   ctx.textAlign = 'center';
-  for (let i = 0; i <= 4; i++) {
-    const km = (maxKm * i) / 4;
+  for (let i = 0; i <= 2; i++) {
+    const km = (maxKm * i) / 2;
     const x = xOf(km);
-    ctx.fillText(`${km.toFixed(0)}km`, x, h - 7);
+    ctx.fillText(`${km.toFixed(0)}k`, x, h - 3);
   }
 
   // 水體填充 (介於水面高程與河床高程之間)
@@ -499,8 +499,8 @@ export function drawDischargeHydrographCanvas(canvas, simData, currentHour) {
   if (!canvas || !simData) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = canvas.getBoundingClientRect();
-  const w = Math.max(220, rect.width || 300);
-  const h = Math.max(76, rect.height || 82);
+  const w = Math.max(130, rect.width || 156);
+  const h = Math.max(58, rect.height || 64);
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -509,7 +509,7 @@ export function drawDischargeHydrographCanvas(canvas, simData, currentHour) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const pad = { top: 8, right: 10, bottom: 18, left: 36 };
+  const pad = { top: 6, right: 6, bottom: 14, left: 28 };
   const pw = w - pad.left - pad.right;
   const ph = h - pad.top - pad.bottom;
 
@@ -525,23 +525,23 @@ export function drawDischargeHydrographCanvas(canvas, simData, currentHour) {
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
   ctx.lineWidth = 1;
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '10px "JetBrains Mono", monospace';
+  ctx.font = '8.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'right';
-  for (let i = 0; i <= 3; i++) {
-    const val = (maxQ * i) / 3;
+  for (let i = 0; i <= 2; i++) {
+    const val = (maxQ * i) / 2;
     const y = yOfQ(val);
     ctx.beginPath();
     ctx.moveTo(pad.left, y);
     ctx.lineTo(w - pad.right, y);
     ctx.stroke();
     const label = val >= 1000 ? `${(val / 1000).toFixed(1)}k` : `${Math.round(val)}`;
-    ctx.fillText(label, pad.left - 5, y + 3);
+    ctx.fillText(label, pad.left - 3, y + 3);
   }
 
-  // X 軸時間刻度 (0 ~ 24h)
+  // X 軸時間刻度 (0 / 12 / 24h)
   ctx.textAlign = 'center';
-  for (let hr = 0; hr <= 24; hr += 6) {
-    ctx.fillText(`+${hr}h`, xOf(hr), h - 7);
+  for (let hr = 0; hr <= 24; hr += 12) {
+    ctx.fillText(`+${hr}h`, xOf(hr), h - 3);
   }
 
   // 背景降雨柱狀圖 (由上往下淡藍色 Hyetograph)

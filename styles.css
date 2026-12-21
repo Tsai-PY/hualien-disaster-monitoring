@@ -1408,47 +1408,48 @@ button,
   margin: 6px 0 4px;
 }
 
-/* 右下角精巧 HEC-RAS 動態播放器與上下並列雙水理圖表 */
+/* 右下角精巧 HEC-RAS 動態播放器與上下並列雙水理圖表 (精簡半寬版) */
 .hecras-drawer {
   position: absolute;
   left: auto;
-  right: 12px;
-  bottom: 46px;
-  width: 336px;
-  max-width: calc(100% - 24px);
+  right: 10px;
+  bottom: 44px;
+  width: 176px;
+  max-width: calc(100% - 20px);
   z-index: 950;
   background: rgba(11, 18, 34, 0.92);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(56, 189, 248, 0.45);
-  border-radius: 10px;
-  padding: 7px 9px;
+  border-radius: 9px;
+  padding: 5px 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .hecras-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
 }
 
 .hecras-play-controls {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  flex-wrap: wrap;
 }
 
 .hecras-play-btn {
   background: linear-gradient(135deg, #0284c7, #2563eb);
   color: #fff;
   border: none;
-  border-radius: 6px;
-  padding: 3px 8px;
+  border-radius: 5px;
+  padding: 2px 6px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1461,10 +1462,10 @@ button,
   background: #1e293b;
   color: #e2e8f0;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 2px 6px;
+  border-radius: 4px;
+  padding: 1px 4px;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 9px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1473,11 +1474,11 @@ button,
   background: rgba(239, 68, 68, 0.2);
   color: #fca5a5;
   border: 1px solid rgba(239, 68, 68, 0.5);
-  border-radius: 5px;
-  padding: 2px 6px;
-  font-size: 11px;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 9.5px;
   font-weight: 700;
-  min-width: 56px;
+  min-width: 44px;
   text-align: center;
 }
 
@@ -1488,14 +1489,16 @@ button,
   accent-color: #38bdf8;
   cursor: pointer;
   margin: 0;
+  height: 14px;
 }
 
 .hecras-metrics {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  font-size: 10px;
+  gap: 2px 5px;
+  font-size: 9px;
+  line-height: 1.25;
   color: #cbd5e1;
   width: 100%;
   order: 4;
@@ -1504,25 +1507,25 @@ button,
 .hecras-charts-grid {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .hecras-chart-box {
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  padding: 4px 6px;
+  border-radius: 6px;
+  padding: 3px 4px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .hecras-chart-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 4px;
-  font-size: 10px;
+  gap: 3px;
+  font-size: 9px;
 }
 
 .hecras-chart-title {
@@ -1534,32 +1537,12 @@ button,
 }
 
 .hecras-chart-leg {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 9px;
-  color: var(--text-muted);
-  white-space: nowrap;
+  display: none;
 }
-
-.hecras-chart-leg i {
-  display: inline-block;
-  width: 7px;
-  height: 2.5px;
-  border-radius: 2px;
-  margin-right: 2px;
-  vertical-align: middle;
-}
-
-.dot-ws { background: #38bdf8; }
-.dot-bed { background: #94a3b8; }
-.dot-bank { background: #fbbf24; }
-.dot-q { background: #60a5fa; }
-.dot-rain { background: rgba(56, 189, 248, 0.45); }
 
 .hecras-canvas {
   width: 100%;
-  height: 82px;
+  height: 64px;
   display: block;
 }
 
