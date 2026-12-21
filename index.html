@@ -31,7 +31,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="styles.css?v=20261221e" />
+  <link rel="stylesheet" href="styles.css?v=20261221f" />
 </head>
 <body>
   <!-- 頂部防災應變指揮列 -->
@@ -128,34 +128,43 @@
 
           <label class="slider-field">
             <div class="slider-label">
-              <span>未來 24 小時預估總雨量</span>
+              <span>24 小時降雨量 (模擬輸入)</span>
               <div class="num-input-wrap">
-                <input id="input-sim-fc-num" type="number" min="0" max="1000" step="5" value="360" class="sim-num-input mono-val" aria-label="未來24小時預估總雨量數值" />
+                <input id="input-sim-24h-num" type="number" min="0" max="1000" step="10" value="320" class="sim-num-input mono-val" aria-label="24小時降雨量數值" />
                 <strong class="mono-val">mm</strong>
               </div>
             </div>
-            <input id="input-sim-fc" type="range" min="0" max="1000" step="5" value="360" />
+            <input id="input-sim-24h" type="range" min="0" max="1000" step="10" value="320" />
+            <div class="rain-quick-row" id="rain-24h-quick" aria-label="24小時降雨量快選">
+              <button type="button" class="rain-chip" data-mm="50">50mm</button>
+              <button type="button" class="rain-chip" data-mm="150">150mm</button>
+              <button type="button" class="rain-chip" data-mm="300">300mm</button>
+              <button type="button" class="rain-chip" data-mm="500">500mm</button>
+              <button type="button" class="rain-chip" data-mm="650">650mm</button>
+              <button type="button" class="rain-chip" data-mm="850">850mm</button>
+            </div>
+          </label>
+
+          <label class="slider-field">
+            <div class="slider-label">
+              <span>未來 24 小時預估雨量</span>
+              <div class="num-input-wrap">
+                <input id="input-sim-fc-num" type="number" min="0" max="1000" step="10" value="360" class="sim-num-input mono-val" aria-label="未來24小時預估雨量數值" />
+                <strong class="mono-val">mm</strong>
+              </div>
+            </div>
+            <input id="input-sim-fc" type="range" min="0" max="1000" step="10" value="360" />
           </label>
 
           <div class="sim-two-col">
             <label class="slider-field">
               <div class="slider-label">
-                <span>前期已累積雨量</span>
-                <strong class="mono-val"><span id="val-sim-24h">120</span> mm</strong>
+                <span>最大時雨量</span>
+                <strong class="mono-val"><span id="val-sim-1h">85</span> mm/h</strong>
               </div>
-              <input id="input-sim-24h" type="range" min="0" max="800" step="10" value="120" />
+              <input id="input-sim-1h" type="range" min="0" max="200" step="5" value="85" />
             </label>
 
-            <label class="slider-field">
-              <div class="slider-label">
-                <span>起始時雨量</span>
-                <strong class="mono-val"><span id="val-sim-1h">45</span> mm/h</strong>
-              </div>
-              <input id="input-sim-1h" type="range" min="0" max="200" step="5" value="45" />
-            </label>
-          </div>
-
-          <div class="sim-two-col">
             <label class="slider-field">
               <div class="slider-label">
                 <span>太平洋暴潮位</span>
@@ -163,15 +172,15 @@
               </div>
               <input id="input-sim-tide" type="range" min="0" max="2.2" step="0.1" value="1.0" />
             </label>
-
-            <label class="slider-field">
-              <div class="slider-label">
-                <span>抽水站整體效能</span>
-                <strong class="mono-val"><span id="val-sim-pump">95</span>%</strong>
-              </div>
-              <input id="input-sim-pump" type="range" min="0" max="100" step="5" value="95" />
-            </label>
           </div>
+
+          <label class="slider-field">
+            <div class="slider-label">
+              <span>抽水站整體效能</span>
+              <strong class="mono-val"><span id="val-sim-pump">95</span>%</strong>
+            </div>
+            <input id="input-sim-pump" type="range" min="0" max="100" step="5" value="95" />
+          </label>
 
           <!-- HEC-RAS 視覺化模式與 3D 視角切換 -->
           <div class="hecras-viz-row">
@@ -575,6 +584,6 @@
     </form>
   </dialog>
 
-  <script src="js/bundle.js?v=20261221d" defer></script>
+  <script src="js/bundle.js?v=20261221f" defer></script>
 </body>
 </html>

@@ -1029,7 +1029,8 @@ function syncSimInputsToUi() {
   document.getElementById('input-sim-1h').value = rain1h;
   document.getElementById('val-sim-1h').textContent = rain1h;
   document.getElementById('input-sim-24h').value = rain24h;
-  document.getElementById('val-sim-24h').textContent = rain24h;
+  const num24 = document.getElementById('input-sim-24h-num');
+  if (num24) num24.value = rain24h;
   document.getElementById('input-sim-fc').value = forecast24h;
   document.getElementById('input-sim-fc-num').value = forecast24h;
   document.getElementById('input-sim-tide').value = tideLevel;
@@ -1038,6 +1039,9 @@ function syncSimInputsToUi() {
   document.getElementById('val-sim-pump').textContent = pumpEfficiency;
   document.getElementById('select-sim-river').value = riverId;
   document.getElementById('select-sim-pattern').value = patternId;
+  document.querySelectorAll('#rain-24h-quick .rain-chip').forEach((chip) => {
+    chip.classList.toggle('active', Number(chip.dataset.mm) === Math.round(rain24h));
+  });
 }
 
 function bindEvents() {
@@ -1083,9 +1087,14 @@ function bindEvents() {
   ];
   for (const [elId, key, parser] of sliderBindings) {
     document.getElementById(elId).addEventListener('input', (e) => {
-      state.simParams[key] = parser(e.target.value);
+      const val = parser(e.target.value);
+      state.simParams[key] = val;
+      if (key === 'rain24h') {
+        state.simParams.forecast24h = val;
+        state.simParams.rain1h = Math.min(200, Math.round(val * 0.26));
+      }
       syncSimInputsToUi();
-      applySimulationMode();
+      applySimulationMode(false);
     });
   }
 
@@ -1105,6 +1114,27 @@ function bindEvents() {
     state.pumpingStations.forEach((p) => { p.enabled = true; });
     syncSimInputsToUi();
     applySimulationMode(false);
+  });
+
+  // 24 小時降雨量數字框直接輸入與快選按鈕 (同步聯動未來 24h 河川水理模型)
+  document.getElementById('input-sim-24h-num')?.addEventListener('input', (e) => {
+    const v = Math.max(0, Math.min(1000, Number(e.target.value) || 0));
+    state.simParams.rain24h = v;
+    state.simParams.forecast24h = v;
+    state.simParams.rain1h = Math.min(200, Math.round(v * 0.26));
+    syncSimInputsToUi();
+    applySimulationMode(false);
+  });
+
+  document.querySelectorAll('#rain-24h-quick .rain-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const v = Number(chip.dataset.mm) || 0;
+      state.simParams.rain24h = v;
+      state.simParams.forecast24h = v;
+      state.simParams.rain1h = Math.min(200, Math.round(v * 0.26));
+      syncSimInputsToUi();
+      applySimulationMode(false);
+    });
   });
 
   // 未來 24h 預估總雨量數字框直接輸入
