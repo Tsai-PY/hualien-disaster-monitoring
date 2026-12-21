@@ -2913,9 +2913,10 @@ function initMap() {
     }
   });
 
-  // 僅顯示花蓮縣底圖：建立縣界外深色反遮罩 (Inverse Mask) 與花蓮縣界高亮外框
+  // 僅顯示花蓮縣陸域底圖與淹水範圍：將縣界外深色反遮罩置於 overlayPane (400) 之上 (450)，
+  // 讓紅色淹水區、橘黃色撤離區與 HEC-RAS 河川洪氾自動依海岸線與縣界精準裁切，絕不溢出到海面
   const maskPane = map.createPane('hualienMaskPane');
-  maskPane.style.zIndex = '350';
+  maskPane.style.zIndex = '450';
   maskPane.style.pointerEvents = 'none';
 
   const worldOuterRing = [
