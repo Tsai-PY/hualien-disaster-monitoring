@@ -1408,45 +1408,47 @@ button,
   margin: 6px 0 4px;
 }
 
-/* 底部 HEC-RAS 動態播放器與雙水理分析圖表抽屜 */
+/* 右下角精巧 HEC-RAS 動態播放器與上下並列雙水理圖表 */
 .hecras-drawer {
   position: absolute;
-  left: 12px;
+  left: auto;
   right: 12px;
   bottom: 46px;
+  width: 336px;
+  max-width: calc(100% - 24px);
   z-index: 950;
-  background: rgba(11, 18, 34, 0.94);
+  background: rgba(11, 18, 34, 0.92);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(56, 189, 248, 0.45);
-  border-radius: 11px;
-  padding: 8px 11px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  border-radius: 10px;
+  padding: 7px 9px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .hecras-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 5px;
 }
 
 .hecras-play-controls {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .hecras-play-btn {
   background: linear-gradient(135deg, #0284c7, #2563eb);
   color: #fff;
   border: none;
-  border-radius: 7px;
-  padding: 5px 11px;
+  border-radius: 6px;
+  padding: 3px 8px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1459,10 +1461,10 @@ button,
   background: #1e293b;
   color: #e2e8f0;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 4px 8px;
+  border-radius: 5px;
+  padding: 2px 6px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1471,71 +1473,79 @@ button,
   background: rgba(239, 68, 68, 0.2);
   color: #fca5a5;
   border: 1px solid rgba(239, 68, 68, 0.5);
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 12px;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
   font-weight: 700;
-  min-width: 66px;
+  min-width: 56px;
   text-align: center;
 }
 
 .hecras-timeline {
-  flex: 1;
-  min-width: 140px;
+  width: 100%;
+  min-width: 100%;
+  order: 3;
   accent-color: #38bdf8;
   cursor: pointer;
+  margin: 0;
 }
 
 .hecras-metrics {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 10px;
   color: #cbd5e1;
+  width: 100%;
+  order: 4;
 }
 
 .hecras-charts-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .hecras-chart-box {
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 6px 8px;
+  border-radius: 7px;
+  padding: 4px 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .hecras-chart-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 4px;
+  font-size: 10px;
 }
 
 .hecras-chart-title {
   font-weight: 700;
   color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hecras-chart-leg {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10px;
+  gap: 4px;
+  font-size: 9px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .hecras-chart-leg i {
   display: inline-block;
-  width: 8px;
-  height: 3px;
+  width: 7px;
+  height: 2.5px;
   border-radius: 2px;
   margin-right: 2px;
   vertical-align: middle;
@@ -1549,12 +1559,12 @@ button,
 
 .hecras-canvas {
   width: 100%;
-  height: 118px;
+  height: 82px;
   display: block;
 }
 
 .map-legend.shifted-up {
-  bottom: 238px;
+  bottom: 48px;
 }
 
 /* iPhone / iPad PWA 底部導覽列與離線橫幅 */

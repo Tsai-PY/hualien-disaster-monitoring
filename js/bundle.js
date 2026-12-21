@@ -2247,8 +2247,8 @@ function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   if (!canvas || !stateAtHour) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = canvas.getBoundingClientRect();
-  const w = Math.max(240, rect.width || 360);
-  const h = Math.max(110, rect.height || 132);
+  const w = Math.max(220, rect.width || 300);
+  const h = Math.max(76, rect.height || 82);
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -2257,7 +2257,7 @@ function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const pad = { top: 14, right: 14, bottom: 24, left: 40 };
+  const pad = { top: 8, right: 10, bottom: 18, left: 34 };
   const pw = w - pad.left - pad.right;
   const ph = h - pad.top - pad.bottom;
 
@@ -2365,8 +2365,8 @@ function drawDischargeHydrographCanvas(canvas, simData, currentHour) {
   if (!canvas || !simData) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = canvas.getBoundingClientRect();
-  const w = Math.max(240, rect.width || 360);
-  const h = Math.max(110, rect.height || 132);
+  const w = Math.max(220, rect.width || 300);
+  const h = Math.max(76, rect.height || 82);
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -2375,7 +2375,7 @@ function drawDischargeHydrographCanvas(canvas, simData, currentHour) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const pad = { top: 14, right: 14, bottom: 24, left: 46 };
+  const pad = { top: 8, right: 10, bottom: 18, left: 36 };
   const pw = w - pad.left - pad.right;
   const ph = h - pad.top - pad.bottom;
 
