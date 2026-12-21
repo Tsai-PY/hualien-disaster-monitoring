@@ -2,9 +2,16 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
-  <title>花蓮縣防災監控系統｜TWD97 GIS 淹水預警平台</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="花蓮防災GIS" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
+  <title>花蓮縣防災監控系統｜TWD97 GIS 河川動態淹水模擬平台</title>
 
   <!-- Leaflet 1.9.4 (jsDelivr CDN) -->
   <link
@@ -51,7 +58,7 @@
         <span id="global-alert-text">載入中...</span>
       </div>
       <button id="btn-mode-sim" class="mode-btn mode-pill" type="button">
-        <span class="dot-sim"></span> 降雨淹水模擬
+        <span class="dot-sim"></span> 未來24h動態模擬
       </button>
     </div>
 
@@ -82,47 +89,76 @@
   <main class="workspace">
     <!-- 左側：防災儀表板 -->
     <aside class="dashboard-panel" aria-label="花蓮縣防災儀表板">
-      <!-- 模擬控制面板 (切換模擬模式時展開，亦可快速展開) -->
-      <section id="sim-panel" class="card sim-card hidden" aria-label="降雨量模擬控制面板">
+      <!-- 模擬控制面板 (切換「未來24h動態模擬」模式時展開) -->
+      <section id="sim-panel" class="card sim-card hidden" aria-label="未來24小時河川動態淹水模擬設定">
         <div class="card-header">
           <div class="card-title-row">
-            <span class="badge-icon sim">SIM</span>
-            <h2>降雨量與淹水模擬設定</h2>
+            <span class="badge-icon sim">24H</span>
+            <h2>未來 24h 河川動態淹水模擬 (HEC-RAS)</h2>
           </div>
-          <button id="btn-reset-sim" class="mini-btn" type="button">重設預設</button>
+          <button id="btn-reset-sim" class="mini-btn" type="button">重設</button>
         </div>
 
         <div class="preset-row" id="preset-buttons" aria-label="台灣防災模擬情境快選"></div>
 
         <div class="sim-controls-grid">
-          <label class="slider-field">
-            <div class="slider-label">
-              <span>即時時雨量</span>
-              <strong class="mono-val"><span id="val-sim-1h">88</span> mm/hr</strong>
-            </div>
-            <input id="input-sim-1h" type="range" min="0" max="200" step="1" value="88" />
-          </label>
+          <div class="sim-two-col">
+            <label class="slider-field">
+              <span class="slider-label">模擬河川水系</span>
+              <select id="select-sim-river" class="sim-select">
+                <option value="ALL" selected>全花蓮五水系同步</option>
+                <option value="RV-02">花蓮溪 (57.3 km)</option>
+                <option value="RV-03">秀姑巒溪 (81.2 km)</option>
+                <option value="RV-15">美崙溪 (16.5 km)</option>
+                <option value="RV-16">吉安溪／七腳川溪 (11.4 km)</option>
+                <option value="RV-13">立霧溪 (55.0 km)</option>
+              </select>
+            </label>
+
+            <label class="slider-field">
+              <span class="slider-label">未來 24h 降雨型態</span>
+              <select id="select-sim-pattern" class="sim-select">
+                <option value="typhoon-center" selected>單峰颱風型 (+10h峰值)</option>
+                <option value="front-loaded">前峰驟雨型 (+5h峰值)</option>
+                <option value="back-loaded">後峰滯留型 (+16h峰值)</option>
+                <option value="double-peak">雙峰對流型 (+7h/+16h)</option>
+              </select>
+            </label>
+          </div>
 
           <label class="slider-field">
             <div class="slider-label">
-              <span>24小時累積雨量</span>
-              <strong class="mono-val"><span id="val-sim-24h">320</span> mm</strong>
+              <span>未來 24 小時預估總雨量</span>
+              <div class="num-input-wrap">
+                <input id="input-sim-fc-num" type="number" min="0" max="1000" step="5" value="360" class="sim-num-input mono-val" aria-label="未來24小時預估總雨量數值" />
+                <strong class="mono-val">mm</strong>
+              </div>
             </div>
-            <input id="input-sim-24h" type="range" min="0" max="1000" step="5" value="320" />
-          </label>
-
-          <label class="slider-field">
-            <div class="slider-label">
-              <span>未來24小時預估雨量</span>
-              <strong class="mono-val"><span id="val-sim-fc">280</span> mm</strong>
-            </div>
-            <input id="input-sim-fc" type="range" min="0" max="1000" step="5" value="280" />
+            <input id="input-sim-fc" type="range" min="0" max="1000" step="5" value="360" />
           </label>
 
           <div class="sim-two-col">
             <label class="slider-field">
               <div class="slider-label">
-                <span>外海潮位/暴潮</span>
+                <span>前期已累積雨量</span>
+                <strong class="mono-val"><span id="val-sim-24h">120</span> mm</strong>
+              </div>
+              <input id="input-sim-24h" type="range" min="0" max="800" step="10" value="120" />
+            </label>
+
+            <label class="slider-field">
+              <div class="slider-label">
+                <span>起始時雨量</span>
+                <strong class="mono-val"><span id="val-sim-1h">45</span> mm/h</strong>
+              </div>
+              <input id="input-sim-1h" type="range" min="0" max="200" step="5" value="45" />
+            </label>
+          </div>
+
+          <div class="sim-two-col">
+            <label class="slider-field">
+              <div class="slider-label">
+                <span>太平洋暴潮位</span>
                 <strong class="mono-val">+<span id="val-sim-tide">1.0</span> m</strong>
               </div>
               <input id="input-sim-tide" type="range" min="0" max="2.2" step="0.1" value="1.0" />
@@ -135,6 +171,16 @@
               </div>
               <input id="input-sim-pump" type="range" min="0" max="100" step="5" value="95" />
             </label>
+          </div>
+
+          <!-- HEC-RAS 視覺化模式與 3D 視角切換 -->
+          <div class="hecras-viz-row">
+            <div class="viz-btn-group" role="group" aria-label="HEC-RAS 視覺圖層模式">
+              <button type="button" class="viz-btn active" data-viz="depth">水深 Depth</button>
+              <button type="button" class="viz-btn" data-viz="velocity">流速 Velocity</button>
+              <button type="button" class="viz-btn" data-viz="wse">水面高程 W.S.</button>
+            </div>
+            <button type="button" id="btn-toggle-3d" class="viz-3d-btn" title="切換 3D 鳥瞰透視視角">3D 視角</button>
           </div>
         </div>
       </section>
@@ -347,8 +393,13 @@
         </label>
       </div>
 
-      <!-- 地圖左下角：淹水深度與撤離圖例 -->
+      <!-- 地圖左下角：動態 HEC-RAS 色階 + 淹水與撤離圖例 -->
       <div class="map-legend">
+        <div id="hecras-legend-block" class="hecras-legend-block hidden">
+          <div class="legend-title" id="hecras-legend-title">HEC-RAS 河川水深 Depth (m)</div>
+          <div class="legend-items" id="hecras-legend-items"></div>
+          <div class="legend-divider"></div>
+        </div>
         <div class="legend-title">淹水與撤離警戒圖例 (15m DEM)</div>
         <div class="legend-items">
           <div class="legend-item"><span class="leg-box depth-1"></span> 15–30 cm (輕度積水)</div>
@@ -360,6 +411,63 @@
           <div class="legend-item"><span class="leg-line river-county"></span> 縣管河川／市區水系</div>
           <div class="legend-item"><span class="leg-tri tri-red">▲</span> 土石流：已發生（紅）</div>
           <div class="legend-item"><span class="leg-tri tri-amber">▲</span> 土石流：可能發生（黃）</div>
+        </div>
+      </div>
+
+      <!-- HEC-RAS 未來 24 小時動態模擬播放器與雙水理分析圖表抽屜 -->
+      <div id="hecras-drawer" class="hecras-drawer hidden" aria-label="未來24小時動態河川水理分析面板">
+        <div class="hecras-toolbar">
+          <div class="hecras-play-controls">
+            <button id="btn-sim-play" class="hecras-play-btn" type="button">▶ 播放 24h</button>
+            <button id="btn-sim-speed" class="hecras-mini-btn mono-val" type="button" title="切換播放倍速">1x</button>
+            <span class="hecras-time-badge mono-val" id="hecras-time-label">T+0.0h</span>
+          </div>
+
+          <input
+            id="hecras-time-slider"
+            class="hecras-timeline"
+            type="range"
+            min="0"
+            max="24"
+            step="0.25"
+            value="10"
+            aria-label="未來24小時模擬時間軸"
+          />
+
+          <div class="hecras-metrics mono-val">
+            <span id="hecras-river-name" class="text-sky">花蓮溪</span>
+            <span>流量 <strong id="hecras-m-q">0</strong> m³/s</span>
+            <span>最大水深 <strong id="hecras-m-depth" class="text-amber">0.0</strong> m</span>
+            <span>最大流速 <strong id="hecras-m-vel" class="text-orange">0.0</strong> m/s</span>
+            <span>溢堤 <strong id="hecras-m-over" class="text-red">0</strong> 段</span>
+          </div>
+
+          <button id="btn-hecras-collapse" class="hecras-mini-btn" type="button" title="收合/展開水理圖表">▼ 圖表</button>
+        </div>
+
+        <div id="hecras-charts-grid" class="hecras-charts-grid">
+          <div class="hecras-chart-box">
+            <div class="hecras-chart-head">
+              <span class="hecras-chart-title">5. 縱斷面水面線 (Longitudinal Water Surface Profile)</span>
+              <span class="hecras-chart-leg">
+                <i class="dot-ws"></i>W.S. Elev
+                <i class="dot-bed"></i>Bed Elev
+                <i class="dot-bank"></i>堤頂
+              </span>
+            </div>
+            <canvas id="chart-longitudinal" class="hecras-canvas"></canvas>
+          </div>
+
+          <div class="hecras-chart-box">
+            <div class="hecras-chart-head">
+              <span class="hecras-chart-title">6. 未來 24 小時洪水歷線 (Discharge Hydrograph)</span>
+              <span class="hecras-chart-leg">
+                <i class="dot-q"></i>Discharge (m³/s)
+                <i class="dot-rain"></i>逐時雨量
+              </span>
+            </div>
+            <canvas id="chart-hydrograph" class="hecras-canvas"></canvas>
+          </div>
         </div>
       </div>
 
@@ -386,8 +494,18 @@
           <strong id="hud-depth" class="mono-val">0 cm</strong>
         </div>
       </div>
+      <!-- 底部 iPhone 單手切換導覽列 (僅行動裝置顯示) -->
+      <nav id="mobile-tab-bar" class="mobile-tab-bar" aria-label="行動裝置檢視切換">
+        <button id="mob-tab-dash" type="button" class="mob-tab active">防災儀表板</button>
+        <button id="mob-tab-map" type="button" class="mob-tab">GIS 地圖</button>
+        <button id="mob-tab-sim" type="button" class="mob-tab">24h 動態模擬</button>
+      </nav>
     </section>
   </main>
+
+  <div id="offline-banner" class="offline-banner hidden" role="status">
+    目前處於離線狀態，已啟用本機快取與離線模擬模式
+  </div>
 
   <!-- 對話框 1：中央氣象署 Open Data API 設定 -->
   <dialog id="dialog-cwa" class="modal-dialog">

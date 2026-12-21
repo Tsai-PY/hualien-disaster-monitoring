@@ -1,0 +1,26 @@
+{
+  "name": "花蓮縣防災監控系統",
+  "short_name": "花蓮防災GIS",
+  "description": "花蓮縣 TWD97 (EPSG:3826) TGOS/NLSC 河川動態淹水模擬、土石流預警與 15m DEM 防災監控平台",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0f172a",
+  "background_color": "#0b1120",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

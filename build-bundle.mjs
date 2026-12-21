@@ -10,6 +10,7 @@ const files = [
   'hualien-rivers.js',
   'kaohsiung-data.js',
   'flood-engine.js',
+  'river-sim-engine.js',
   'cwa-api.js',
   'app.js',
 ];

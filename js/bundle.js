@@ -1864,6 +1864,611 @@ function estimatePointFloodDepth(e, n, zones) {
 }
 
 
+// ==================== river-sim-engine.js ====================
+/**
+ * 花蓮縣 HEC-RAS 風格「未來 24 小時動態河川淹水模擬引擎」
+ * 功能：
+ * 1. 依使用者輸入的「未來 24 小時預估總雨量 (mm)」與降雨型態，建立 0~24h 逐時雨型 (Hyetograph)
+ * 2. 透過 SCS 單位歷線 + Manning 曼寧水理公式，演算各河川 0~24h 逐時流量歷線 Q(t) (m³/s)
+ * 3. 沿河川縱斷面 (River Chainage km) 計算河床高程、水面高程 W.S. Elev (m)、淹水深度 Depth (m) 與流速 Velocity (m/s)
+ * 4. 在 TWD97 (EPSG:3826) 座標系下動態生成多層色帶洪氾區多邊形，支援三種 HEC-RAS 視覺模式：
+ *    - depth: 淹水深度 (m)
+ *    - velocity: 流速場 (m/s)
+ *    - wse: 水面高程 W.S. Elev. (m)
+ * 5. 提供高解析 Canvas 繪製「5. 縱斷面水面線」與「6. 24小時洪水歷線」
+ */
+
+
+
+// 各主要河川水理參數（集水區面積 km²、上游/下游河床高程 m、主槽深 m、主槽半寬 m、洪氾最大擴展半寬 m、曼寧糙率 n）
+const RIVER_HYDRAULIC_PROFILES = {
+  'RV-02': {
+    id: 'RV-02',
+    name: '花蓮溪',
+    basinAreaKm2: 1507,
+    upBedElev: 126,
+    downBedElev: 1.4,
+    channelDepthM: 3.6,
+    baseHalfWidthM: 185,
+    maxFloodplainM: 1250,
+    manningN: 0.032,
+    lagHours: 4.5,
+    baseFlowCms: 85,
+  },
+  'RV-03': {
+    id: 'RV-03',
+    name: '秀姑巒溪',
+    basinAreaKm2: 1790,
+    upBedElev: 162,
+    downBedElev: 1.6,
+    channelDepthM: 4.0,
+    baseHalfWidthM: 210,
+    maxFloodplainM: 1380,
+    manningN: 0.034,
+    lagHours: 5.5,
+    baseFlowCms: 105,
+  },
+  'RV-15': {
+    id: 'RV-15',
+    name: '美崙溪',
+    basinAreaKm2: 76,
+    upBedElev: 48,
+    downBedElev: 0.8,
+    channelDepthM: 2.6,
+    baseHalfWidthM: 65,
+    maxFloodplainM: 580,
+    manningN: 0.028,
+    lagHours: 2.0,
+    baseFlowCms: 8,
+  },
+  'RV-16': {
+    id: 'RV-16',
+    name: '吉安溪 (七腳川溪)',
+    basinAreaKm2: 42,
+    upBedElev: 32,
+    downBedElev: 0.6,
+    channelDepthM: 2.3,
+    baseHalfWidthM: 48,
+    maxFloodplainM: 540,
+    manningN: 0.026,
+    lagHours: 1.6,
+    baseFlowCms: 5,
+  },
+  'RV-13': {
+    id: 'RV-13',
+    name: '立霧溪',
+    basinAreaKm2: 616,
+    upBedElev: 215,
+    downBedElev: 1.2,
+    channelDepthM: 4.5,
+    baseHalfWidthM: 120,
+    maxFloodplainM: 640,
+    manningN: 0.038,
+    lagHours: 3.0,
+    baseFlowCms: 42,
+  },
+};
+
+const RAIN_PATTERNS = {
+  'typhoon-center': { label: '單峰颱風型 (T+10h 達峰值)', peakHour: 10, spread: 4.2 },
+  'front-loaded': { label: '前峰驟雨型 (T+5h 達峰值)', peakHour: 5, spread: 3.4 },
+  'back-loaded': { label: '後峰滯留型 (T+16h 達峰值)', peakHour: 16, spread: 4.4 },
+  'double-peak': { label: '雙峰對流型 (T+7h / T+16h)', peakHour: 7, peakHour2: 16, spread: 2.8 },
+};
+
+/**
+ * 依據使用者輸入的「未來 24 小時預估總雨量 (mm)」與雨型，產生 0~24h 逐時降雨陣列
+ */
+function buildFuture24hHyetograph(totalRain24h, patternId = 'typhoon-center') {
+  const pat = RAIN_PATTERNS[patternId] || RAIN_PATTERNS['typhoon-center'];
+  const weights = [];
+  for (let h = 0; h <= 24; h++) {
+    let w = 0.04;
+    if (patternId === 'double-peak') {
+      w +=
+        Math.exp(-0.5 * ((h - pat.peakHour) / pat.spread) ** 2) +
+        0.92 * Math.exp(-0.5 * ((h - pat.peakHour2) / pat.spread) ** 2);
+    } else {
+      w += Math.exp(-0.5 * ((h - pat.peakHour) / pat.spread) ** 2);
+    }
+    weights.push(w);
+  }
+  const sumW = weights.reduce((a, b) => a + b, 0);
+  const hourly = weights.map((w) => Math.round(((w / sumW) * totalRain24h) * 10) / 10);
+  let acc = 0;
+  const cumulative = hourly.map((r) => {
+    acc += r;
+    return Math.round(acc * 10) / 10;
+  });
+  return { hourly, cumulative, maxHourly: Math.max(...hourly, 0) };
+}
+
+/**
+ * 將河川原始折線加密為均勻的縱斷面測站 (含 TWD97 座標、法向量與里程 km)
+ */
+function densifyRiverStations(riverObj, profile, targetCount = 26) {
+  const pts = riverObj.coords.map(([lat, lng]) => {
+    const t = wgs84ToTwd97(lat, lng);
+    return { lat, lng, e: t.e, n: t.n };
+  });
+
+  // 計算累積距離
+  const segLens = [0];
+  let totalDist = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i].e - pts[i - 1].e, pts[i].n - pts[i - 1].n);
+    totalDist += d;
+    segLens.push(totalDist);
+  }
+
+  const stations = [];
+  for (let k = 0; k < targetCount; k++) {
+    const frac = k / (targetCount - 1);
+    const targetD = frac * totalDist;
+    let segIdx = 0;
+    while (segIdx < segLens.length - 2 && segLens[segIdx + 1] < targetD) {
+      segIdx++;
+    }
+    const segStart = segLens[segIdx];
+    const segEnd = segLens[segIdx + 1] || segStart + 1;
+    const localT = Math.min(1, Math.max(0, (targetD - segStart) / Math.max(1, segEnd - segStart)));
+    const p0 = pts[segIdx];
+    const p1 = pts[Math.min(pts.length - 1, segIdx + 1)];
+    const e = p0.e + (p1.e - p0.e) * localT;
+    const n = p0.n + (p1.n - p0.n) * localT;
+    const { lat, lng } = twd97ToWgs84(e, n);
+
+    // 河床縱坡曲線（上游陡、中下游緩，呈現自然凹面縱斷面）
+    const elevCurve = (1 - frac) ** 1.38;
+    const bedElev =
+      Math.round((profile.downBedElev + (profile.upBedElev - profile.downBedElev) * elevCurve) * 10) / 10;
+    const bankElev = Math.round((bedElev + profile.channelDepthM * (0.85 + 0.3 * (1 - frac))) * 10) / 10;
+    const chainageKm = Math.round(frac * riverObj.lengthKm * 10) / 10;
+
+    stations.push({
+      idx: k,
+      frac,
+      chainageKm,
+      e,
+      n,
+      lat,
+      lng,
+      bedElev,
+      bankElev,
+    });
+  }
+
+  // 計算每個測站的切線與單位法向量 (供左右岸洪氾寬度展開)
+  for (let k = 0; k < stations.length; k++) {
+    const prev = stations[Math.max(0, k - 1)];
+    const next = stations[Math.min(stations.length - 1, k + 1)];
+    const de = next.e - prev.e;
+    const dn = next.n - prev.n;
+    const len = Math.hypot(de, dn) || 1;
+    stations[k].tx = de / len;
+    stations[k].ty = dn / len;
+    stations[k].nx = -dn / len; // 左岸法向量
+    stations[k].ny = de / len;
+  }
+
+  return stations;
+}
+
+/**
+ * 執行單一河川未來 24 小時動態水理演算
+ */
+function computeRiver24hSimulation(riverId, { forecast24h, patternId, tideLevel = 0.8 }) {
+  const riverObj = HUALIEN_RIVERS.find((r) => r.id === riverId) || HUALIEN_RIVERS[1];
+  const profile = RIVER_HYDRAULIC_PROFILES[riverObj.id] || RIVER_HYDRAULIC_PROFILES['RV-02'];
+  const stations = densifyRiverStations(riverObj, profile, 26);
+  const hyetograph = buildFuture24hHyetograph(forecast24h, patternId);
+
+  // 1. 透過 SCS 單位歷線捲積計算 0~24h 河川出口洪水歷線 Q(t) (m³/s)
+  const dischargeHydrograph = [];
+  const runoffCoeff = 0.72;
+  const lag = profile.lagHours;
+
+  for (let t = 0; t <= 24; t++) {
+    let stormQ = 0;
+    for (let tau = 0; tau <= t; tau++) {
+      const dt = t - tau;
+      // Gamma-like Unit Hydrograph kernel
+      const uh =
+        dt === 0
+          ? 0.08
+          : Math.pow(dt / lag, 1.8) * Math.exp(1.8 * (1 - dt / lag)) * (0.45 / lag);
+      const rainMmHr = hyetograph.hourly[tau];
+      // Q (m³/s) = C * i (mm/hr) * A (km²) / 3.6
+      stormQ += (runoffCoeff * rainMmHr * profile.basinAreaKm2) / 3.6 * uh;
+    }
+    const totalQ = Math.round((profile.baseFlowCms + stormQ) * 10) / 10;
+    dischargeHydrograph.push(totalQ);
+  }
+
+  const peakDischarge = Math.max(...dischargeHydrograph, profile.baseFlowCms);
+  const peakHour = dischargeHydrograph.indexOf(peakDischarge);
+
+  /**
+   * 取得任意連續時間點 hour (0.0 ~ 24.0) 的全斷面水深、水面高程、流速與洪氾寬度
+   */
+  function getStateAtHour(hour) {
+    const clampedH = Math.max(0, Math.min(24, hour));
+    const h0 = Math.floor(clampedH);
+    const h1 = Math.min(24, h0 + 1);
+    const alpha = clampedH - h0;
+
+    const currentQ =
+      dischargeHydrograph[h0] + (dischargeHydrograph[h1] - dischargeHydrograph[h0]) * alpha;
+    const currentRain =
+      hyetograph.hourly[h0] + (hyetograph.hourly[h1] - hyetograph.hourly[h0]) * alpha;
+    const currentCumRain =
+      hyetograph.cumulative[h0] + (hyetograph.cumulative[h1] - hyetograph.cumulative[h0]) * alpha;
+
+    let maxDepthM = 0;
+    let maxVelocityMs = 0;
+    let overflowSegments = 0;
+
+    const sectionStates = stations.map((st) => {
+      // 洪水波由上游向下游傳遞微小時滯 (0 ~ 2.2 小時)
+      const localH = Math.max(0, clampedH - st.frac * Math.min(2.4, lag * 0.45));
+      const lh0 = Math.floor(localH);
+      const lh1 = Math.min(24, lh0 + 1);
+      const la = localH - lh0;
+      const localQOutlet =
+        dischargeHydrograph[lh0] + (dischargeHydrograph[lh1] - dischargeHydrograph[lh0]) * la;
+
+      // 沿程流量由上游向匯流下游遞增 (0.38 ~ 1.0)
+      const localQ = localQOutlet * (0.38 + 0.62 * Math.pow(st.frac, 0.75));
+      const slope = Math.max(
+        0.0012,
+        ((profile.upBedElev - profile.downBedElev) / (riverObj.lengthKm * 1000)) *
+          (1.65 - 1.15 * st.frac)
+      );
+
+      // Manning 近似水深 h = (Q * n / (B * S^0.5))^(3/5)
+      const channelWidth = profile.baseHalfWidthM * 2 * (0.62 + 0.65 * st.frac);
+      let depthM = Math.pow((localQ * profile.manningN) / (channelWidth * Math.sqrt(slope)), 0.6);
+
+      // 河口感潮頂托增水 (近海最後 20% 河段)
+      if (st.frac > 0.78) {
+        const tidalInfluence = (st.frac - 0.78) / 0.22;
+        depthM += Math.max(0, tideLevel * 0.72 * tidalInfluence);
+      }
+      depthM = Math.round(Math.min(8.5, Math.max(0.25, depthM)) * 100) / 100;
+
+      const wsElev = Math.round((st.bedElev + depthM) * 100) / 100;
+      const overbankM = Math.max(0, wsElev - st.bankElev);
+      if (overbankM > 0.05) overflowSegments += 1;
+
+      // Manning 流速 V = (1/n) * R^(2/3) * S^(1/2)
+      const velocityMs =
+        Math.round(
+          Math.min(5.2, Math.max(0.2, (1 / profile.manningN) * Math.pow(depthM * 0.78, 0.667) * Math.sqrt(slope))) *
+            100
+        ) / 100;
+
+      // 動態洪氾半寬：正常在主河槽內，溢堤後依超額水深向平緩中下游兩岸擴展
+      const valleyFactor = 0.45 + 0.85 * Math.sin(st.frac * Math.PI * 0.88);
+      const floodHalfWidthM =
+        profile.baseHalfWidthM * (0.65 + 0.45 * st.frac) +
+        (overbankM > 0
+          ? Math.min(profile.maxFloodplainM, Math.pow(overbankM, 0.82) * profile.maxFloodplainM * 0.52 * valleyFactor)
+          : 0);
+
+      if (depthM > maxDepthM) maxDepthM = depthM;
+      if (velocityMs > maxVelocityMs) maxVelocityMs = velocityMs;
+
+      return {
+        ...st,
+        localQ: Math.round(localQ * 10) / 10,
+        depthM,
+        wsElev,
+        overbankM: Math.round(overbankM * 100) / 100,
+        velocityMs,
+        floodHalfWidthM: Math.round(floodHalfWidthM),
+      };
+    });
+
+    return {
+      hour: clampedH,
+      currentQ: Math.round(currentQ * 10) / 10,
+      currentRain: Math.round(currentRain * 10) / 10,
+      currentCumRain: Math.round(currentCumRain * 10) / 10,
+      maxDepthM: Math.round(maxDepthM * 100) / 100,
+      maxVelocityMs: Math.round(maxVelocityMs * 100) / 100,
+      overflowSegments,
+      sections: sectionStates,
+    };
+  }
+
+  return {
+    river: riverObj,
+    profile,
+    stations,
+    hyetograph,
+    dischargeHydrograph,
+    peakDischarge,
+    peakHour,
+    getStateAtHour,
+  };
+}
+
+/**
+ * 依據 HEC-RAS 渲染模式取得色碼
+ */
+function getHecRasColor(vizMode, { depthM, velocityMs, wsElev }, minWs, maxWs) {
+  if (vizMode === 'velocity') {
+    if (velocityMs >= 2.0) return '#dc2626';
+    if (velocityMs >= 1.5) return '#f59e0b';
+    if (velocityMs >= 1.0) return '#eab308';
+    if (velocityMs >= 0.5) return '#22c55e';
+    return '#2563eb';
+  }
+  if (vizMode === 'wse') {
+    const ratio = maxWs > minWs ? (wsElev - minWs) / (maxWs - minWs) : 0.5;
+    if (ratio >= 0.8) return '#ea580c';
+    if (ratio >= 0.6) return '#eab308';
+    if (ratio >= 0.4) return '#84cc16';
+    if (ratio >= 0.2) return '#22c55e';
+    return '#2563eb';
+  }
+  // default: depth (m) — 對應 HEC-RAS 藍白至深藍淹水深度色階
+  if (depthM >= 5.0) return '#1e3a8a';
+  if (depthM >= 2.0) return '#1d4ed8';
+  if (depthM >= 1.0) return '#2563eb';
+  if (depthM >= 0.5) return '#60a5fa';
+  return '#bfdbfe';
+}
+
+/**
+ * 產生相鄰兩斷面間的四邊形洪氾帶 (可繪製外圈低水深洪氾區 + 內圈高流速主槽)
+ */
+function buildSegmentQuad(s0, s1, widthFactor = 1.0) {
+  const w0 = s0.floodHalfWidthM * widthFactor;
+  const w1 = s1.floodHalfWidthM * widthFactor;
+
+  const p0L = twd97ToWgs84(s0.e + s0.nx * w0, s0.n + s0.ny * w0);
+  const p0R = twd97ToWgs84(s0.e - s0.nx * w0, s0.n - s0.ny * w0);
+  const p1R = twd97ToWgs84(s1.e - s1.nx * w1, s1.n - s1.ny * w1);
+  const p1L = twd97ToWgs84(s1.e + s1.nx * w1, s1.n + s1.ny * w1);
+
+  return [
+    [p0L.lat, p0L.lng],
+    [p1L.lat, p1L.lng],
+    [p1R.lat, p1R.lng],
+    [p0R.lat, p0R.lng],
+  ];
+}
+
+/**
+ * 繪製「5. 縱斷面水面線 (Longitudinal Water Surface Profile)」Canvas 圖表
+ */
+function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
+  if (!canvas || !stateAtHour) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(240, rect.width || 360);
+  const h = Math.max(110, rect.height || 132);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 14, right: 14, bottom: 24, left: 40 };
+  const pw = w - pad.left - pad.right;
+  const ph = h - pad.top - pad.bottom;
+
+  const secs = stateAtHour.sections;
+  const maxKm = secs[secs.length - 1]?.chainageKm || 1;
+  const maxElev = Math.max(...secs.map((s) => Math.max(s.wsElev, s.bankElev))) * 1.08 + 4;
+  const minElev = Math.max(0, Math.min(...secs.map((s) => s.bedElev)) - 2);
+
+  const xOf = (km) => pad.left + (km / maxKm) * pw;
+  const yOf = (el) => pad.top + ph - ((el - minElev) / Math.max(1, maxElev - minElev)) * ph;
+
+  // 背景網格
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '10px "JetBrains Mono", monospace';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 3; i++) {
+    const val = minElev + ((maxElev - minElev) * i) / 3;
+    const y = yOf(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+    ctx.fillText(`${Math.round(val)}m`, pad.left - 5, y + 3);
+  }
+
+  // X 軸刻度 (里程 km)
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) {
+    const km = (maxKm * i) / 4;
+    const x = xOf(km);
+    ctx.fillText(`${km.toFixed(0)}km`, x, h - 7);
+  }
+
+  // 水體填充 (介於水面高程與河床高程之間)
+  ctx.beginPath();
+  secs.forEach((s, i) => {
+    const x = xOf(s.chainageKm);
+    const y = yOf(s.wsElev);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  for (let i = secs.length - 1; i >= 0; i--) {
+    ctx.lineTo(xOf(secs[i].chainageKm), yOf(secs[i].bedElev));
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+  ctx.fill();
+
+  // 河床高程線 (虛線)
+  ctx.beginPath();
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.5;
+  secs.forEach((s, i) => {
+    const x = xOf(s.chainageKm);
+    const y = yOf(s.bedElev);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 堤頂/岸高線 (細橘虛線)
+  ctx.beginPath();
+  ctx.setLineDash([2, 3]);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+  ctx.lineWidth = 1.1;
+  secs.forEach((s, i) => {
+    const x = xOf(s.chainageKm);
+    const y = yOf(s.bankElev);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 水面高程 W.S. Elevation 實心藍線 + 節點
+  ctx.beginPath();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.2;
+  secs.forEach((s, i) => {
+    const x = xOf(s.chainageKm);
+    const y = yOf(s.wsElev);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // 標記溢堤點為紅點
+  secs.forEach((s, i) => {
+    if (i % 3 !== 0 && s.overbankM <= 0.1) return;
+    ctx.beginPath();
+    ctx.arc(xOf(s.chainageKm), yOf(s.wsElev), s.overbankM > 0.1 ? 3.2 : 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = s.overbankM > 0.1 ? '#ef4444' : '#38bdf8';
+    ctx.fill();
+  });
+}
+
+/**
+ * 繪製「6. 未來 24 小時洪水歷線 (Discharge Hydrograph)」Canvas 圖表
+ */
+function drawDischargeHydrographCanvas(canvas, simData, currentHour) {
+  if (!canvas || !simData) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(240, rect.width || 360);
+  const h = Math.max(110, rect.height || 132);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 14, right: 14, bottom: 24, left: 46 };
+  const pw = w - pad.left - pad.right;
+  const ph = h - pad.top - pad.bottom;
+
+  const qs = simData.dischargeHydrograph;
+  const rains = simData.hyetograph.hourly;
+  const maxQ = Math.max(100, simData.peakDischarge * 1.15);
+  const maxRain = Math.max(20, simData.hyetograph.maxHourly * 1.25);
+
+  const xOf = (hr) => pad.left + (hr / 24) * pw;
+  const yOfQ = (q) => pad.top + ph - (q / maxQ) * ph;
+
+  // 背景格線 + Y 軸流量標籤
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '10px "JetBrains Mono", monospace';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 3; i++) {
+    const val = (maxQ * i) / 3;
+    const y = yOfQ(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+    const label = val >= 1000 ? `${(val / 1000).toFixed(1)}k` : `${Math.round(val)}`;
+    ctx.fillText(label, pad.left - 5, y + 3);
+  }
+
+  // X 軸時間刻度 (0 ~ 24h)
+  ctx.textAlign = 'center';
+  for (let hr = 0; hr <= 24; hr += 6) {
+    ctx.fillText(`+${hr}h`, xOf(hr), h - 7);
+  }
+
+  // 背景降雨柱狀圖 (由上往下淡藍色 Hyetograph)
+  const barW = Math.max(3, pw / 28);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+  for (let hr = 0; hr <= 24; hr++) {
+    const bh = (rains[hr] / maxRain) * (ph * 0.42);
+    ctx.fillRect(xOf(hr) - barW / 2, pad.top, barW, bh);
+  }
+
+  // 洪水流量面積填充
+  ctx.beginPath();
+  qs.forEach((q, hr) => {
+    const x = xOf(hr);
+    const y = yOfQ(q);
+    if (hr === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(xOf(24), pad.top + ph);
+  ctx.lineTo(xOf(0), pad.top + ph);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.28)';
+  ctx.fill();
+
+  // 洪水歷線主曲線
+  ctx.beginPath();
+  ctx.strokeStyle = '#60a5fa';
+  ctx.lineWidth = 2.4;
+  qs.forEach((q, hr) => {
+    const x = xOf(hr);
+    const y = yOfQ(q);
+    if (hr === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // 即時播放游標線 (紅色垂直線 + 圓點)
+  const cx = xOf(currentHour);
+  const h0 = Math.floor(currentHour);
+  const h1 = Math.min(24, h0 + 1);
+  const a = currentHour - h0;
+  const curQ = qs[h0] + (qs[h1] - qs[h0]) * a;
+  const cy = yOfQ(curQ);
+
+  ctx.beginPath();
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 1.8;
+  ctx.moveTo(cx, pad.top);
+  ctx.lineTo(cx, pad.top + ph);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#ef4444';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+}
+
+
 // ==================== cwa-api.js ====================
 /**
  * 中央氣象署 Open Data (O-A0002-001) + Open-Meteo 免金鑰即時氣象雨量串接模組
@@ -2203,6 +2808,7 @@ function buildHourlyRainSeries(avgRain1h, avgRain24h, avgForecast24h) {
 
 
 
+
 initProjections();
 
 // 應用程式狀態
@@ -2212,11 +2818,24 @@ const state = {
   pumpingStations: PUMPING_STATIONS.map((p) => ({ ...p })),
   floodGates: FLOOD_GATES.map((g) => ({ ...g })),
   simParams: {
-    rain1h: 88,
-    rain24h: 320,
-    forecast24h: 280,
+    rain1h: 45,
+    rain24h: 120,
+    forecast24h: 360,
     tideLevel: 1.0,
     pumpEfficiency: 95,
+    riverId: 'ALL',
+    patternId: 'typhoon-center',
+    vizMode: 'depth', // 'depth' | 'velocity' | 'wse'
+    is3dView: false,
+  },
+  riverSim: {
+    activeHour: 10.0,
+    isPlaying: false,
+    speed: 1,
+    rafId: null,
+    lastFrameTs: 0,
+    models: {}, // riverId -> simData
+    particles: [],
   },
   lastResult: null,
   liveHourlySeries: null,
@@ -2325,9 +2944,10 @@ function initMap() {
   // 初始視角鎖定完整花蓮縣範圍
   map.fitBounds(HUALIEN_BOUNDS, { padding: [26, 26] });
 
-  // 建立業務圖層群組（維持渲染順序：河川水系 -> 橘黃撤離區 -> 紅色淹水區 -> 土石流預警 -> 設施標記）
+  // 建立業務圖層群組（維持渲染順序：河川水系 -> HEC-RAS 動態洪氾 -> 橘黃撤離區 -> 紅色淹水區 -> 土石流預警 -> 設施標記）
   layerGroups = {
     rivers: L.layerGroup().addTo(map),
+    hecras: L.layerGroup().addTo(map),
     evac: L.layerGroup().addTo(map),
     flood: L.layerGroup().addTo(map),
     debris: L.layerGroup().addTo(map),
@@ -2878,12 +3498,268 @@ function renderMapLayers(result) {
   }
 }
 
+// ================= 4.5 HEC-RAS 未來 24 小時動態河川模擬渲染 =================
+function rebuildRiverSimModels() {
+  const targetIds =
+    state.simParams.riverId === 'ALL'
+      ? Object.keys(RIVER_HYDRAULIC_PROFILES)
+      : [state.simParams.riverId];
+
+  const models = {};
+  for (const id of targetIds) {
+    models[id] = computeRiver24hSimulation(id, {
+      forecast24h: state.simParams.forecast24h,
+      patternId: state.simParams.patternId,
+      tideLevel: state.simParams.tideLevel,
+    });
+  }
+  state.riverSim.models = models;
+}
+
+function updateHecRasLegend() {
+  const block = document.getElementById('hecras-legend-block');
+  const titleEl = document.getElementById('hecras-legend-title');
+  const itemsEl = document.getElementById('hecras-legend-items');
+  if (!block || !titleEl || !itemsEl) return;
+
+  if (state.mode !== 'simulation') {
+    block.classList.add('hidden');
+    return;
+  }
+  block.classList.remove('hidden');
+
+  const mode = state.simParams.vizMode;
+  if (mode === 'velocity') {
+    titleEl.textContent = 'HEC-RAS 流速場 Velocity (m/s)';
+    itemsEl.innerHTML = [
+      ['#dc2626', '> 2.0 m/s (急流沖刷)'],
+      ['#f59e0b', '1.5 – 2.0 m/s'],
+      ['#eab308', '1.0 – 1.5 m/s'],
+      ['#22c55e', '0.5 – 1.0 m/s'],
+      ['#2563eb', '0.0 – 0.5 m/s (緩流洪氾)'],
+    ]
+      .map(([c, txt]) => `<div class="legend-item"><span class="leg-box" style="background:${c}"></span> ${txt}</div>`)
+      .join('');
+  } else if (mode === 'wse') {
+    titleEl.textContent = 'HEC-RAS 水面高程 W.S. Elev. (m)';
+    itemsEl.innerHTML = [
+      ['#ea580c', '上游高水位段 (>80%)'],
+      ['#eab308', '中上游過渡段 (60–80%)'],
+      ['#84cc16', '中游縱谷段 (40–60%)'],
+      ['#22c55e', '中下游平緩段 (20–40%)'],
+      ['#2563eb', '下游感潮出海口 (<20%)'],
+    ]
+      .map(([c, txt]) => `<div class="legend-item"><span class="leg-box" style="background:${c}"></span> ${txt}</div>`)
+      .join('');
+  } else {
+    titleEl.textContent = 'HEC-RAS 淹水深度 Depth (m)';
+    itemsEl.innerHTML = [
+      ['#1e3a8a', '> 5.0 m (深水主河槽)'],
+      ['#1d4ed8', '2.0 – 5.0 m (高危洪氾)'],
+      ['#2563eb', '1.0 – 2.0 m (深淹洪氾)'],
+      ['#60a5fa', '0.5 – 1.0 m (中度漫淹)'],
+      ['#bfdbfe', '0.0 – 0.5 m (淺層漫流)'],
+    ]
+      .map(([c, txt]) => `<div class="legend-item"><span class="leg-box" style="background:${c}"></span> ${txt}</div>`)
+      .join('');
+  }
+}
+
+function renderHecRasFrame(hour) {
+  const L = window.L;
+  if (!layerGroups.hecras) return;
+  layerGroups.hecras.clearLayers();
+
+  const drawer = document.getElementById('hecras-drawer');
+  const legend = document.querySelector('.map-legend');
+  if (state.mode !== 'simulation') {
+    drawer?.classList.add('hidden');
+    legend?.classList.remove('shifted-up');
+    updateHecRasLegend();
+    return;
+  }
+
+  drawer?.classList.remove('hidden');
+  const chartsVisible = !document.getElementById('hecras-charts-grid')?.classList.contains('hidden');
+  legend?.classList.toggle('shifted-up', chartsVisible);
+  updateHecRasLegend();
+
+  const models = state.riverSim.models;
+  const modelList = Object.values(models);
+  if (!modelList.length) return;
+
+  const vizMode = state.simParams.vizMode;
+  const phase = (hour * 2.5) % 1;
+
+  for (const simData of modelList) {
+    const st = simData.getStateAtHour(hour);
+    const secs = st.sections;
+    const minWs = Math.min(...secs.map((s) => s.wsElev));
+    const maxWs = Math.max(...secs.map((s) => s.wsElev));
+
+    // 雙層渲染：外圈低水深洪氾漫淹帶 + 內圈高流速主槽帶 (呼應 HEC-RAS 連續場視覺)
+    for (let i = 0; i < secs.length - 1; i++) {
+      const s0 = secs[i];
+      const s1 = secs[i + 1];
+      const avgDepth = (s0.depthM + s1.depthM) / 2;
+      const avgVel = (s0.velocityMs + s1.velocityMs) / 2;
+      const avgWs = (s0.wsElev + s1.wsElev) / 2;
+
+      // 外圈洪氾區 (水深與流速較主槽緩和)
+      const outerColor = getHecRasColor(
+        vizMode,
+        { depthM: avgDepth * 0.42, velocityMs: avgVel * 0.42, wsElev: avgWs },
+        minWs,
+        maxWs
+      );
+      L.polygon(buildSegmentQuad(s0, s1, 1.0), {
+        color: outerColor,
+        fillColor: outerColor,
+        fillOpacity: 0.48,
+        weight: 0.5,
+        interactive: false,
+      }).addTo(layerGroups.hecras);
+
+      // 內圈主河槽核心 (高水深、高流速)
+      const innerColor = getHecRasColor(
+        vizMode,
+        { depthM: avgDepth, velocityMs: avgVel, wsElev: avgWs },
+        minWs,
+        maxWs
+      );
+      L.polygon(buildSegmentQuad(s0, s1, 0.42), {
+        color: innerColor,
+        fillColor: innerColor,
+        fillOpacity: 0.78,
+        weight: 0.8,
+      })
+        .bindPopup(
+          `<div class="popup-card">
+            <h4 style="color:#38bdf8">🌊 ${simData.river.name} 里程 ${s0.chainageKm} km (T+${hour.toFixed(1)}h)</h4>
+            <div class="popup-grid">
+              <span>即時流量 Q</span><strong class="mono-val">${s0.localQ} m³/s</strong>
+              <span>水深 Depth</span><strong class="mono-val text-sky">${s0.depthM} m</strong>
+              <span>流速 Velocity</span><strong class="mono-val text-orange">${s0.velocityMs} m/s</strong>
+              <span>水面高程 W.S.</span><strong class="mono-val">${s0.wsElev} m (床高 ${s0.bedElev} m)</strong>
+              <span>溢堤狀態</span><strong class="${s0.overbankM > 0.05 ? 'text-red' : 'text-green'}">${s0.overbankM > 0.05 ? `溢堤 +${s0.overbankM} m` : '堤防安全內'}</strong>
+            </div>
+          </div>`
+        )
+        .addTo(layerGroups.hecras);
+
+      // 動態流向流動標記 (模擬水流由上游奔流至出海口)
+      if ((i + Math.floor(phase * 3)) % 3 === 0) {
+        const t = phase;
+        const pLat = s0.lat + (s1.lat - s0.lat) * t;
+        const pLng = s0.lng + (s1.lng - s0.lng) * t;
+        L.circleMarker([pLat, pLng], {
+          radius: avgVel >= 1.5 ? 3.2 : 2.3,
+          color: '#ffffff',
+          fillColor: vizMode === 'velocity' ? '#fef08a' : '#e0f2fe',
+          fillOpacity: 0.88,
+          weight: 0.6,
+          interactive: false,
+        }).addTo(layerGroups.hecras);
+      }
+    }
+  }
+
+  // 更新底部 HEC-RAS 雙水理圖表 (預設顯示選取的河川，若為 ALL 則以花蓮溪作為代表圖表)
+  const focusModel = models[state.simParams.riverId] || models['RV-02'] || modelList[0];
+  const focusState = focusModel.getStateAtHour(hour);
+
+  document.getElementById('hecras-time-label').textContent = `T+${hour.toFixed(1)}h`;
+  document.getElementById('hecras-time-slider').value = hour;
+  document.getElementById('hecras-river-name').textContent = focusModel.river.name;
+  document.getElementById('hecras-m-q').textContent = Math.round(focusState.currentQ).toLocaleString();
+  document.getElementById('hecras-m-depth').textContent = focusState.maxDepthM.toFixed(2);
+  document.getElementById('hecras-m-vel').textContent = focusState.maxVelocityMs.toFixed(2);
+  document.getElementById('hecras-m-over').textContent = focusState.overflowSegments;
+
+  drawLongitudinalProfileCanvas(document.getElementById('chart-longitudinal'), focusModel, focusState);
+  drawDischargeHydrographCanvas(document.getElementById('chart-hydrograph'), focusModel, hour);
+}
+
+function stopRiverPlayback() {
+  state.riverSim.isPlaying = false;
+  if (state.riverSim.rafId) {
+    cancelAnimationFrame(state.riverSim.rafId);
+    state.riverSim.rafId = null;
+  }
+  const btn = document.getElementById('btn-sim-play');
+  if (btn) {
+    btn.textContent = '▶ 播放 24h';
+    btn.classList.remove('playing');
+  }
+}
+
+function toggleRiverPlayback() {
+  if (state.riverSim.isPlaying) {
+    stopRiverPlayback();
+    return;
+  }
+  state.riverSim.isPlaying = true;
+  state.riverSim.lastFrameTs = performance.now();
+  const btn = document.getElementById('btn-sim-play');
+  if (btn) {
+    btn.textContent = '⏸ 暫停';
+    btn.classList.add('playing');
+  }
+
+  let lastDashboardSyncHour = -1;
+
+  function step(now) {
+    if (!state.riverSim.isPlaying || state.mode !== 'simulation') return;
+    const dtSec = Math.min(0.1, (now - state.riverSim.lastFrameTs) / 1000);
+    state.riverSim.lastFrameTs = now;
+
+    // 1x 速度約 12 秒演完未來 24 小時 (2 hr/sec)
+    state.riverSim.activeHour += dtSec * 2.0 * state.riverSim.speed;
+    if (state.riverSim.activeHour > 24) {
+      state.riverSim.activeHour = 0;
+    }
+
+    renderHecRasFrame(state.riverSim.activeHour);
+
+    // 每推進 1 小時同步更新一次左側儀表板的即時/累積雨量與淹水區狀態
+    const intHr = Math.floor(state.riverSim.activeHour);
+    if (intHr !== lastDashboardSyncHour) {
+      lastDashboardSyncHour = intHr;
+      syncSimulationAtHour(state.riverSim.activeHour);
+    }
+
+    state.riverSim.rafId = requestAnimationFrame(step);
+  }
+  state.riverSim.rafId = requestAnimationFrame(step);
+}
+
+function syncSimulationAtHour(hour) {
+  const models = Object.values(state.riverSim.models);
+  if (!models.length) return;
+  const focus = models[0];
+  const st = focus.getStateAtHour(hour);
+  // 以「前期雨量 + 至 T+Xh 累積預估雨量」更新全縣動態淹水、土石流與抽水站
+  const dynamicParams = {
+    rain1h: Math.round(Math.max(state.simParams.rain1h * (1 - hour / 24), st.currentRain) * 10) / 10,
+    rain24h: Math.round((state.simParams.rain24h * 0.65 + st.currentCumRain) * 10) / 10,
+    forecast24h: Math.round(Math.max(0, state.simParams.forecast24h - st.currentCumRain) * 10) / 10,
+  };
+  const data = buildSimulatedRainfall(dynamicParams);
+  state.stations = data.stations;
+  state.sourceMessage = `未來24h動態模擬 T+${hour.toFixed(1)}h（總預估 ${state.simParams.forecast24h} mm）`;
+  recomputeAndRender();
+}
+
 // ================= 5. 資料載入與事件綁定 =================
 async function loadLiveRainfall() {
+  stopRiverPlayback();
   state.mode = 'live';
   document.getElementById('btn-mode-live').classList.add('active');
   document.getElementById('btn-mode-sim').classList.remove('active');
   document.getElementById('sim-panel').classList.add('hidden');
+  document.getElementById('map')?.classList.remove('view-3d');
+  document.getElementById('btn-toggle-3d')?.classList.remove('active');
+  state.simParams.is3dView = false;
   document.getElementById('data-source-badge').textContent = '連線氣象署中...';
 
   const key = getSavedCwaApiKey();
@@ -2892,33 +3768,41 @@ async function loadLiveRainfall() {
   state.liveHourlySeries = data.hourlySeries || null;
   state.sourceMessage = data.statusMessage;
   recomputeAndRender();
+  renderHecRasFrame(0);
 }
 
-function applySimulationMode() {
+function applySimulationMode(autoFocusRiver = false) {
   state.mode = 'simulation';
   document.getElementById('btn-mode-sim').classList.add('active');
   document.getElementById('btn-mode-live').classList.remove('active');
   document.getElementById('sim-panel').classList.remove('hidden');
 
-  const data = buildSimulatedRainfall(state.simParams);
-  state.stations = data.stations;
-  state.liveHourlySeries = null;
-  state.sourceMessage = data.statusMessage;
-  recomputeAndRender();
+  rebuildRiverSimModels();
+  syncSimulationAtHour(state.riverSim.activeHour);
+  renderHecRasFrame(state.riverSim.activeHour);
+
+  if (autoFocusRiver && state.simParams.riverId !== 'ALL') {
+    const model = state.riverSim.models[state.simParams.riverId];
+    if (model?.river?.coords?.length) {
+      map.fitBounds(model.river.coords, { padding: [50, 50], maxZoom: 12 });
+    }
+  }
 }
 
 function syncSimInputsToUi() {
-  const { rain1h, rain24h, forecast24h, tideLevel, pumpEfficiency } = state.simParams;
+  const { rain1h, rain24h, forecast24h, tideLevel, pumpEfficiency, riverId, patternId } = state.simParams;
   document.getElementById('input-sim-1h').value = rain1h;
   document.getElementById('val-sim-1h').textContent = rain1h;
   document.getElementById('input-sim-24h').value = rain24h;
   document.getElementById('val-sim-24h').textContent = rain24h;
   document.getElementById('input-sim-fc').value = forecast24h;
-  document.getElementById('val-sim-fc').textContent = forecast24h;
+  document.getElementById('input-sim-fc-num').value = forecast24h;
   document.getElementById('input-sim-tide').value = tideLevel;
   document.getElementById('val-sim-tide').textContent = tideLevel.toFixed(1);
   document.getElementById('input-sim-pump').value = pumpEfficiency;
   document.getElementById('val-sim-pump').textContent = pumpEfficiency;
+  document.getElementById('select-sim-river').value = riverId;
+  document.getElementById('select-sim-pattern').value = patternId;
 }
 
 function bindEvents() {
@@ -2942,6 +3826,7 @@ function bindEvents() {
       presetBox.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       state.simParams = {
+        ...state.simParams,
         rain1h: preset.rain1h,
         rain24h: preset.rain24h,
         forecast24h: preset.forecast24h,
@@ -2949,7 +3834,7 @@ function bindEvents() {
         pumpEfficiency: preset.pumpEfficiency,
       };
       syncSimInputsToUi();
-      applySimulationMode();
+      applySimulationMode(false);
     });
   });
 
@@ -2970,11 +3855,116 @@ function bindEvents() {
   }
 
   document.getElementById('btn-reset-sim').addEventListener('click', () => {
-    state.simParams = { rain1h: 88, rain24h: 320, forecast24h: 280, tideLevel: 1.0, pumpEfficiency: 95 };
+    stopRiverPlayback();
+    state.simParams = {
+      ...state.simParams,
+      rain1h: 45,
+      rain24h: 120,
+      forecast24h: 360,
+      tideLevel: 1.0,
+      pumpEfficiency: 95,
+      riverId: 'ALL',
+      patternId: 'typhoon-center',
+    };
+    state.riverSim.activeHour = 10.0;
     state.pumpingStations.forEach((p) => { p.enabled = true; });
     syncSimInputsToUi();
-    applySimulationMode();
+    applySimulationMode(false);
   });
+
+  // 未來 24h 預估總雨量數字框直接輸入
+  document.getElementById('input-sim-fc-num').addEventListener('input', (e) => {
+    const v = Math.max(0, Math.min(1000, Number(e.target.value) || 0));
+    state.simParams.forecast24h = v;
+    document.getElementById('input-sim-fc').value = v;
+    applySimulationMode(false);
+  });
+
+  // 模擬河川與降雨型態切換
+  document.getElementById('select-sim-river').addEventListener('change', (e) => {
+    state.simParams.riverId = e.target.value;
+    applySimulationMode(true);
+  });
+  document.getElementById('select-sim-pattern').addEventListener('change', (e) => {
+    state.simParams.patternId = e.target.value;
+    applySimulationMode(false);
+  });
+
+  // HEC-RAS 視覺模式切換 (Depth / Velocity / W.S. Elev.)
+  document.querySelectorAll('.viz-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.viz-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.simParams.vizMode = btn.dataset.viz;
+      renderHecRasFrame(state.riverSim.activeHour);
+    });
+  });
+
+  // 3D 鳥瞰透視視角切換
+  document.getElementById('btn-toggle-3d').addEventListener('click', (e) => {
+    state.simParams.is3dView = !state.simParams.is3dView;
+    e.currentTarget.classList.toggle('active', state.simParams.is3dView);
+    document.getElementById('map')?.classList.toggle('view-3d', state.simParams.is3dView);
+  });
+
+  // HEC-RAS 24h 播放器控制
+  document.getElementById('btn-sim-play').addEventListener('click', toggleRiverPlayback);
+  document.getElementById('btn-sim-speed').addEventListener('click', (e) => {
+    const speeds = [1, 2, 4];
+    const next = speeds[(speeds.indexOf(state.riverSim.speed) + 1) % speeds.length];
+    state.riverSim.speed = next;
+    e.currentTarget.textContent = `${next}x`;
+  });
+  document.getElementById('hecras-time-slider').addEventListener('input', (e) => {
+    stopRiverPlayback();
+    state.riverSim.activeHour = Number(e.target.value);
+    syncSimulationAtHour(state.riverSim.activeHour);
+    renderHecRasFrame(state.riverSim.activeHour);
+  });
+  document.getElementById('btn-hecras-collapse').addEventListener('click', (e) => {
+    const grid = document.getElementById('hecras-charts-grid');
+    const isHidden = grid.classList.toggle('hidden');
+    e.currentTarget.textContent = isHidden ? '▲ 圖表' : '▼ 圖表';
+    document.querySelector('.map-legend')?.classList.toggle('shifted-up', !isHidden);
+    if (!isHidden) renderHecRasFrame(state.riverSim.activeHour);
+  });
+
+  // iPhone 單手底部導覽切換
+  const dashPanel = document.querySelector('.dashboard-panel');
+  const mapSec = document.querySelector('.map-section');
+  const setMobView = (tab) => {
+    document.querySelectorAll('.mob-tab').forEach((b) => b.classList.remove('active'));
+    if (tab === 'dash') {
+      document.getElementById('mob-tab-dash')?.classList.add('active');
+      dashPanel?.classList.remove('mob-hidden');
+      mapSec?.classList.add('mob-hidden');
+    } else if (tab === 'sim') {
+      document.getElementById('mob-tab-sim')?.classList.add('active');
+      dashPanel?.classList.add('mob-hidden');
+      mapSec?.classList.remove('mob-hidden');
+      applySimulationMode(false);
+      setTimeout(() => map.invalidateSize(), 120);
+    } else {
+      document.getElementById('mob-tab-map')?.classList.add('active');
+      dashPanel?.classList.add('mob-hidden');
+      mapSec?.classList.remove('mob-hidden');
+      setTimeout(() => map.invalidateSize(), 120);
+    }
+  };
+  document.getElementById('mob-tab-dash')?.addEventListener('click', () => setMobView('dash'));
+  document.getElementById('mob-tab-map')?.addEventListener('click', () => setMobView('map'));
+  document.getElementById('mob-tab-sim')?.addEventListener('click', () => setMobView('sim'));
+
+  // PWA 離線提示與 Service Worker 註冊
+  const updateOfflineStatus = () => {
+    document.getElementById('offline-banner')?.classList.toggle('hidden', navigator.onLine);
+  };
+  window.addEventListener('online', updateOfflineStatus);
+  window.addEventListener('offline', updateOfflineStatus);
+  updateOfflineStatus();
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
 
   // 抽水站 / 水門分頁
   document.getElementById('tab-pumps').addEventListener('click', () => {

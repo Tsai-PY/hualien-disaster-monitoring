@@ -30,11 +30,20 @@ html,
 body {
   margin: 0;
   padding: 0;
-  height: 100%;
+  height: 100dvh;
   background: var(--bg-base);
   color: var(--text-main);
   font-family: var(--font-sans);
   overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+.mode-btn,
+.viz-btn,
+.mob-tab {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .mono-val {
@@ -54,12 +63,12 @@ body {
 
 /* ================= 頂部指揮列 ================= */
 .topbar {
-  height: 58px;
+  min-height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
+  gap: 10px;
+  padding: env(safe-area-inset-top, 0px) max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
   background: linear-gradient(90deg, #0f172a 0%, #132238 55%, #0f172a 100%);
   border-bottom: 1px solid var(--border-strong);
   z-index: 1200;
@@ -251,7 +260,7 @@ body {
 .workspace {
   display: grid;
   grid-template-columns: 445px 1fr;
-  height: calc(100vh - 58px);
+  height: calc(100dvh - 54px - env(safe-area-inset-top, 0px));
   width: 100%;
 }
 
@@ -1287,16 +1296,330 @@ body {
   color: #cbd5e1;
 }
 
-/* 響應式窄螢幕支援 */
+/* ================= HEC-RAS 未來 24h 動態河川模擬 UI ================= */
+.sim-select {
+  width: 100%;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.num-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sim-num-input {
+  width: 66px;
+  background: #0f172a;
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.hecras-viz-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.viz-btn-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  flex: 1;
+}
+
+.viz-btn,
+.viz-3d-btn {
+  border: 1px solid var(--border-strong);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.viz-btn.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.viz-3d-btn.active {
+  background: #7c3aed;
+  border-color: #c084fc;
+  color: #fff;
+}
+
+/* 3D 鳥瞰透視視角 (呼應 HEC-RAS 3D View) */
+.map-section {
+  perspective: 1400px;
+  overflow: hidden;
+}
+
+.gis-map {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+  transform-origin: center 62%;
+}
+
+.gis-map.view-3d {
+  transform: rotateX(34deg) scale(1.18) translateY(-4%);
+  filter: contrast(1.06) saturate(1.12);
+}
+
+.hecras-legend-block {
+  margin-bottom: 6px;
+}
+
+.legend-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 6px 0 4px;
+}
+
+/* 底部 HEC-RAS 動態播放器與雙水理分析圖表抽屜 */
+.hecras-drawer {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 46px;
+  z-index: 950;
+  background: rgba(11, 18, 34, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 11px;
+  padding: 8px 11px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hecras-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hecras-play-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hecras-play-btn {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #fff;
+  border: none;
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hecras-play-btn.playing {
+  background: linear-gradient(135deg, #dc2626, #ea580c);
+}
+
+.hecras-mini-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hecras-time-badge {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 66px;
+  text-align: center;
+}
+
+.hecras-timeline {
+  flex: 1;
+  min-width: 140px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.hecras-metrics {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.hecras-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hecras-chart-box {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hecras-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.hecras-chart-title {
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.hecras-chart-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.hecras-chart-leg i {
+  display: inline-block;
+  width: 8px;
+  height: 3px;
+  border-radius: 2px;
+  margin-right: 2px;
+  vertical-align: middle;
+}
+
+.dot-ws { background: #38bdf8; }
+.dot-bed { background: #94a3b8; }
+.dot-bank { background: #fbbf24; }
+.dot-q { background: #60a5fa; }
+.dot-rain { background: rgba(56, 189, 248, 0.45); }
+
+.hecras-canvas {
+  width: 100%;
+  height: 118px;
+  display: block;
+}
+
+.map-legend.shifted-up {
+  bottom: 238px;
+}
+
+/* iPhone / iPad PWA 底部導覽列與離線橫幅 */
+.mobile-tab-bar {
+  display: none;
+}
+
+.offline-banner {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  background: #b45309;
+  color: #fef3c7;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* 響應式雙裝置適配 (iPad & iPhone PWA) */
 @media (max-width: 1024px) {
   .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: 52% 48%;
+    grid-template-columns: 360px 1fr;
   }
-  .topbar-center {
-    display: none;
+  .hecras-charts-grid {
+    grid-template-columns: 1fr;
   }
   .doc-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    height: calc(100dvh - 54px - env(safe-area-inset-top, 0px) - 52px - env(safe-area-inset-bottom, 0px));
+  }
+  .topbar-center,
+  .clock-box {
+    display: none;
+  }
+  .dashboard-panel.mob-hidden,
+  .map-section.mob-hidden {
+    display: none;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  .mobile-tab-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1500;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border-strong);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .mob-tab {
+    min-height: 48px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mob-tab.active {
+    color: #38bdf8;
+    border-top: 2px solid #38bdf8;
   }
 }
