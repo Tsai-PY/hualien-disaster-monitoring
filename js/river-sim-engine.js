@@ -328,54 +328,162 @@ export function computeRiver24hSimulation(riverId, { forecast24h, patternId, tid
 }
 
 /**
- * 依據 HEC-RAS 渲染模式取得色碼
+ * 依據 HEC-RAS 2D 參考標準取得色碼
+ * - depth: 0.0–0.5 (#dbeafe), 0.5–1.0 (#93c5fd), 1.0–3.0 (#38bdf8), 3.0–5.0 (#1d4ed8), >5.0 (#000080)
+ * - velocity: 0.0–0.5 (#2563eb), 0.5–1.0 (#22c55e), 1.0–1.5 (#facc15), 1.5–2.0 (#f97316), >2.0 (#ef4444)
+ * - wse: 下游低高程藍 → 綠 → 黃 → 上游橘紅
  */
 export function getHecRasColor(vizMode, { depthM, velocityMs, wsElev }, minWs, maxWs) {
   if (vizMode === 'velocity') {
-    if (velocityMs >= 2.0) return '#dc2626';
-    if (velocityMs >= 1.5) return '#f59e0b';
-    if (velocityMs >= 1.0) return '#eab308';
+    if (velocityMs >= 2.0) return '#ef4444';
+    if (velocityMs >= 1.5) return '#f97316';
+    if (velocityMs >= 1.0) return '#facc15';
     if (velocityMs >= 0.5) return '#22c55e';
     return '#2563eb';
   }
   if (vizMode === 'wse') {
     const ratio = maxWs > minWs ? (wsElev - minWs) / (maxWs - minWs) : 0.5;
     if (ratio >= 0.8) return '#ea580c';
-    if (ratio >= 0.6) return '#eab308';
+    if (ratio >= 0.6) return '#facc15';
     if (ratio >= 0.4) return '#84cc16';
     if (ratio >= 0.2) return '#22c55e';
     return '#2563eb';
   }
-  // default: depth (m) — 對應 HEC-RAS 藍白至深藍淹水深度色階
-  if (depthM >= 5.0) return '#1e3a8a';
-  if (depthM >= 2.0) return '#1d4ed8';
-  if (depthM >= 1.0) return '#2563eb';
-  if (depthM >= 0.5) return '#60a5fa';
-  return '#bfdbfe';
+  // default: HEC-RAS 2D Flood Depth (m)
+  if (depthM >= 5.0) return '#000080';
+  if (depthM >= 3.0) return '#1d4ed8';
+  if (depthM >= 1.0) return '#38bdf8';
+  if (depthM >= 0.5) return '#93c5fd';
+  return '#dbeafe';
 }
 
 /**
- * 產生相鄰兩斷面間的四邊形洪氾帶 (可繪製外圈低水深洪氾區 + 內圈高流速主槽)
+ * 確定性多頻地形擾動函數 (產生如 HEC-RAS 2D 貼合地形的樹枝狀洪氾瓣與低窪枝岔)
  */
-export function buildSegmentQuad(s0, s1, widthFactor = 1.0) {
-  const w0 = s0.floodHalfWidthM * widthFactor;
-  const w1 = s1.floodHalfWidthM * widthFactor;
-
-  const p0L = twd97ToWgs84(s0.e + s0.nx * w0, s0.n + s0.ny * w0);
-  const p0R = twd97ToWgs84(s0.e - s0.nx * w0, s0.n - s0.ny * w0);
-  const p1R = twd97ToWgs84(s1.e - s1.nx * w1, s1.n - s1.ny * w1);
-  const p1L = twd97ToWgs84(s1.e + s1.nx * w1, s1.n + s1.ny * w1);
-
-  return [
-    [p0L.lat, p0L.lng],
-    [p1L.lat, p1L.lng],
-    [p1R.lat, p1R.lng],
-    [p0R.lat, p0R.lng],
-  ];
+function terrainLobeFactor(seed, frac, side) {
+  const s = seed * 1.73 + side * 3.17;
+  // 大尺度地形寬窄起伏 + 中尺度支流/窪地枝岔 + 細尺度微地形鋸齒邊界
+  const macro = 0.78 + 0.48 * Math.sin(frac * 14.5 + s) + 0.34 * Math.cos(frac * 23.0 - s * 1.3);
+  const meso = 0.26 * Math.sin(frac * 47.0 + s * 2.1) + 0.18 * Math.cos(frac * 79.0 - s * 0.8);
+  const micro = 0.10 * Math.sin(frac * 131.0 + s * 3.7);
+  // 首尾漸收避免生硬截斷
+  const taper = Math.sin(Math.min(1, Math.max(0.04, frac)) * Math.PI);
+  return Math.max(0.22, (macro + meso + micro) * (0.55 + 0.55 * taper));
 }
 
 /**
- * 繪製「5. 縱斷面水面線 (Longitudinal Water Surface Profile)」Canvas 圖表
+ * 建立 HEC-RAS 2D 風格「5 層同心有機樹枝狀洪氾多邊形」
+ * 由最外層淺水 (0.0–0.5m / 0.0–0.5m/s) 層層疊向最內層深水蜿蜒主河槽 (>5.0m / >2.0m/s)
+ */
+export function buildHecRas2DContourBands(simData, stateAtHour, vizMode) {
+  const rawSecs = stateAtHour.sections;
+  if (!rawSecs || rawSecs.length < 2) return [];
+
+  // 加密至 72 個高解析斷面，讓有機樹枝狀邊界平滑自然
+  const denseCount = 72;
+  const dense = [];
+  for (let k = 0; k < denseCount; k++) {
+    const pos = (k / (denseCount - 1)) * (rawSecs.length - 1);
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(rawSecs.length - 1, i0 + 1);
+    const t = pos - i0;
+    const a = rawSecs[i0];
+    const b = rawSecs[i1];
+    const e = a.e + (b.e - a.e) * t;
+    const n = a.n + (b.n - a.n) * t;
+    const nx = a.nx + (b.nx - a.nx) * t;
+    const ny = a.ny + (b.ny - a.ny) * t;
+    const nLen = Math.hypot(nx, ny) || 1;
+    dense.push({
+      frac: k / (denseCount - 1),
+      e,
+      n,
+      nx: nx / nLen,
+      ny: ny / nLen,
+      depthM: a.depthM + (b.depthM - a.depthM) * t,
+      velocityMs: a.velocityMs + (b.velocityMs - a.velocityMs) * t,
+      wsElev: a.wsElev + (b.wsElev - a.wsElev) * t,
+      floodHalfWidthM: a.floodHalfWidthM + (b.floodHalfWidthM - a.floodHalfWidthM) * t,
+      baseHalfWidthM: simData.profile.baseHalfWidthM * (0.55 + 0.45 * (k / (denseCount - 1))),
+    });
+  }
+
+  const seed = simData.river.id.charCodeAt(3) || 2;
+  const maxD = stateAtHour.maxDepthM;
+  const maxV = stateAtHour.maxVelocityMs;
+
+  // 5 層 HEC-RAS 色階定義（由外而內繪製）
+  const bands =
+    vizMode === 'velocity'
+      ? [
+          { scale: 1.18, lobeAmp: 1.0, color: '#2563eb', opacity: 0.72, minRatio: 0.0, label: '0.0–0.5 m/s' },
+          { scale: 0.80, lobeAmp: 0.82, color: '#22c55e', opacity: 0.78, minRatio: 0.18, label: '0.5–1.0 m/s' },
+          { scale: 0.48, lobeAmp: 0.52, color: '#facc15', opacity: 0.84, minRatio: 0.32, label: '1.0–1.5 m/s' },
+          { scale: 0.25, lobeAmp: 0.22, color: '#f97316', opacity: 0.90, minRatio: 0.48, label: '1.5–2.0 m/s' },
+          { scale: 0.13, lobeAmp: 0.06, color: '#ef4444', opacity: 0.96, minRatio: 0.62, label: '> 2.0 m/s' },
+        ]
+      : vizMode === 'wse'
+      ? [
+          { scale: 1.16, lobeAmp: 1.0, color: '#2563eb', opacity: 0.65, minRatio: 0.0, label: '外緣低水位' },
+          { scale: 0.82, lobeAmp: 0.80, color: '#22c55e', opacity: 0.72, minRatio: 0.15, label: '中低水位' },
+          { scale: 0.54, lobeAmp: 0.55, color: '#84cc16', opacity: 0.78, minRatio: 0.30, label: '中段水位' },
+          { scale: 0.32, lobeAmp: 0.28, color: '#facc15', opacity: 0.84, minRatio: 0.48, label: '中高水位' },
+          { scale: 0.15, lobeAmp: 0.08, color: '#ea580c', opacity: 0.92, minRatio: 0.65, label: '主槽高水位' },
+        ]
+      : [
+          { scale: 1.18, lobeAmp: 1.0, color: '#dbeafe', opacity: 0.74, minRatio: 0.0, label: '0.0–0.5 m' },
+          { scale: 0.84, lobeAmp: 0.84, color: '#93c5fd', opacity: 0.80, minRatio: 0.12, label: '0.5–1.0 m' },
+          { scale: 0.54, lobeAmp: 0.60, color: '#38bdf8', opacity: 0.85, minRatio: 0.24, label: '1.0–3.0 m' },
+          { scale: 0.28, lobeAmp: 0.28, color: '#1d4ed8', opacity: 0.90, minRatio: 0.45, label: '3.0–5.0 m' },
+          { scale: 0.13, lobeAmp: 0.06, color: '#000080', opacity: 0.96, minRatio: 0.62, label: '> 5.0 m' },
+        ];
+
+  const intensity =
+    vizMode === 'velocity'
+      ? Math.min(1, maxV / 2.4)
+      : Math.min(1, maxD / 5.2);
+
+  const resultPolygons = [];
+
+  for (let bIdx = 0; bIdx < bands.length; bIdx++) {
+    const band = bands[bIdx];
+    // 依據當前時刻強度決定該高階色帶是否出現（保留最內層主河槽永遠可見）
+    if (bIdx > 1 && bIdx < bands.length - 1 && intensity < band.minRatio * 0.75) continue;
+
+    const leftPts = [];
+    const rightPts = [];
+
+    for (const s of dense) {
+      // 主河槽寬度 + 動態洪氾寬度 * 樹枝狀地形擾動
+      const excessFlood = Math.max(0, s.floodHalfWidthM - s.baseHalfWidthM);
+      const lobeL = 1 + (terrainLobeFactor(seed, s.frac, 1) - 1) * band.lobeAmp;
+      const lobeR = 1 + (terrainLobeFactor(seed, s.frac, -1) - 1) * band.lobeAmp;
+
+      const coreW = s.baseHalfWidthM * (0.28 + 0.55 * band.scale);
+      const halfL = Math.max(22, coreW + excessFlood * band.scale * lobeL);
+      const halfR = Math.max(22, coreW + excessFlood * band.scale * lobeR);
+
+      const pL = twd97ToWgs84(s.e + s.nx * halfL, s.n + s.ny * halfL);
+      const pR = twd97ToWgs84(s.e - s.nx * halfR, s.n - s.ny * halfR);
+      leftPts.push([pL.lat, pL.lng]);
+      rightPts.push([pR.lat, pR.lng]);
+    }
+
+    const ring = [...leftPts, ...rightPts.reverse()];
+    resultPolygons.push({
+      coords: ring,
+      color: band.color,
+      opacity: band.opacity,
+      isCore: bIdx === bands.length - 1,
+      label: band.label,
+    });
+  }
+
+  return resultPolygons;
+}
+
+/**
+ * 繪製「河谷橫斷面水位剖面 (Water Surface Elevation Profile — U型河谷斷面，呼應 HEC-RAS 2D 參考圖)」
  */
 export function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   if (!canvas || !stateAtHour) return;
@@ -395,16 +503,45 @@ export function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
   const pw = w - pad.left - pad.right;
   const ph = h - pad.top - pad.bottom;
 
+  // 取中下游代表斷面 (65% 里程處) 建立 U 型河谷橫斷面地形剖面
   const secs = stateAtHour.sections;
-  const maxKm = secs[secs.length - 1]?.chainageKm || 1;
-  const maxElev = Math.max(...secs.map((s) => Math.max(s.wsElev, s.bankElev))) * 1.08 + 4;
-  const minElev = Math.max(0, Math.min(...secs.map((s) => s.bedElev)) - 2);
+  const rep = secs[Math.floor(secs.length * 0.65)] || secs[0];
+  const valleyHalfM = Math.max(600, Math.round(simData.profile.maxFloodplainM * 1.15));
+  const totalSpanM = valleyHalfM * 2;
+  const bankH = Math.max(6, simData.profile.channelDepthM * 2.4);
 
-  const xOf = (km) => pad.left + (km / maxKm) * pw;
+  // 建立 19 個橫斷面測點 (左高地 → 左洪氾平原 → 深主河槽 → 右洪氾平原 → 右高地)
+  const crossPts = [];
+  for (let i = 0; i <= 18; i++) {
+    const u = (i / 18) * 2 - 1; // -1 ~ +1
+    const absU = Math.abs(u);
+    let relElev = 0;
+    if (absU < 0.16) {
+      // 深主河槽
+      relElev = (absU / 0.16) ** 1.6 * (simData.profile.channelDepthM * 0.85);
+    } else if (absU < 0.72) {
+      // 緩升洪氾平原
+      const t = (absU - 0.16) / 0.56;
+      relElev = simData.profile.channelDepthM * 0.85 + t * (bankH * 0.48) + Math.sin(u * 9) * 0.35;
+    } else {
+      // 兩岸山麓／高灘台地
+      const t = (absU - 0.72) / 0.28;
+      relElev = simData.profile.channelDepthM * 0.85 + bankH * 0.48 + t * (bankH * 0.55);
+    }
+    crossPts.push({
+      stationM: Math.round((i / 18) * totalSpanM),
+      elev: rep.bedElev + relElev,
+    });
+  }
+
+  const maxElev = Math.max(...crossPts.map((p) => p.elev), rep.wsElev + 1.5);
+  const minElev = Math.max(0, rep.bedElev - 1.5);
+
+  const xOf = (m) => pad.left + (m / totalSpanM) * pw;
   const yOf = (el) => pad.top + ph - ((el - minElev) / Math.max(1, maxElev - minElev)) * ph;
 
-  // 背景網格
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  // 網格與 Y 軸高程
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
   ctx.lineWidth = 1;
   ctx.fillStyle = '#94a3b8';
   ctx.font = '8.5px "JetBrains Mono", monospace';
@@ -419,75 +556,53 @@ export function drawLongitudinalProfileCanvas(canvas, simData, stateAtHour) {
     ctx.fillText(`${Math.round(val)}m`, pad.left - 3, y + 3);
   }
 
-  // X 軸刻度 (里程 km)
+  // X 軸橫斷面距 (m)
   ctx.textAlign = 'center';
-  for (let i = 0; i <= 2; i++) {
-    const km = (maxKm * i) / 2;
-    const x = xOf(km);
-    ctx.fillText(`${km.toFixed(0)}k`, x, h - 3);
-  }
+  ctx.fillText('0', xOf(0), h - 3);
+  ctx.fillText(`${Math.round(valleyHalfM)}m`, xOf(valleyHalfM), h - 3);
+  ctx.fillText(`${totalSpanM}`, xOf(totalSpanM), h - 3);
 
-  // 水體填充 (介於水面高程與河床高程之間)
+  // 填滿水位以下藍色水體
+  const wsY = yOf(rep.wsElev);
+  ctx.save();
   ctx.beginPath();
-  secs.forEach((s, i) => {
-    const x = xOf(s.chainageKm);
-    const y = yOf(s.wsElev);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  crossPts.forEach((p, i) => {
+    const x = xOf(p.stationM);
+    const y = Math.max(wsY, yOf(p.elev));
+    if (i === 0) ctx.moveTo(x, wsY);
+    ctx.lineTo(x, y);
   });
-  for (let i = secs.length - 1; i >= 0; i--) {
-    ctx.lineTo(xOf(secs[i].chainageKm), yOf(secs[i].bedElev));
-  }
+  ctx.lineTo(xOf(totalSpanM), wsY);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
   ctx.fill();
+  ctx.restore();
 
-  // 河床高程線 (虛線)
-  ctx.beginPath();
-  ctx.setLineDash([4, 3]);
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 1.5;
-  secs.forEach((s, i) => {
-    const x = xOf(s.chainageKm);
-    const y = yOf(s.bedElev);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 堤頂/岸高線 (細橘虛線)
-  ctx.beginPath();
-  ctx.setLineDash([2, 3]);
-  ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-  ctx.lineWidth = 1.1;
-  secs.forEach((s, i) => {
-    const x = xOf(s.chainageKm);
-    const y = yOf(s.bankElev);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 水面高程 W.S. Elevation 實心藍線 + 節點
+  // 水面水平線 (亮藍虛線)
   ctx.beginPath();
   ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 2.2;
-  secs.forEach((s, i) => {
-    const x = xOf(s.chainageKm);
-    const y = yOf(s.wsElev);
+  ctx.lineWidth = 1.4;
+  ctx.moveTo(pad.left, wsY);
+  ctx.lineTo(w - pad.right, wsY);
+  ctx.stroke();
+
+  // U型河谷地形剖面線 + 節點 (呼應參考圖藍點折線)
+  ctx.beginPath();
+  ctx.strokeStyle = '#2563eb';
+  ctx.lineWidth = 1.8;
+  crossPts.forEach((p, i) => {
+    const x = xOf(p.stationM);
+    const y = yOf(p.elev);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
   ctx.stroke();
 
-  // 標記溢堤點為紅點
-  secs.forEach((s, i) => {
-    if (i % 3 !== 0 && s.overbankM <= 0.1) return;
+  crossPts.forEach((p, i) => {
+    if (i % 2 !== 0) return;
     ctx.beginPath();
-    ctx.arc(xOf(s.chainageKm), yOf(s.wsElev), s.overbankM > 0.1 ? 3.2 : 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = s.overbankM > 0.1 ? '#ef4444' : '#38bdf8';
+    ctx.arc(xOf(p.stationM), yOf(p.elev), 2, 0, Math.PI * 2);
+    ctx.fillStyle = p.elev < rep.wsElev ? '#38bdf8' : '#60a5fa';
     ctx.fill();
   });
 }

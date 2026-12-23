@@ -31,8 +31,7 @@ import {
 import {
   RIVER_HYDRAULIC_PROFILES,
   computeRiver24hSimulation,
-  getHecRasColor,
-  buildSegmentQuad,
+  buildHecRas2DContourBands,
   drawLongitudinalProfileCanvas,
   drawDischargeHydrographCanvas,
 } from './river-sim-engine.js';
@@ -202,6 +201,9 @@ function initMap() {
   demService.preloadTileForLatLng(23.97, 121.60, 12);
   demService.preloadTileForLatLng(23.70, 121.44, 12);
   demService.preloadTileForLatLng(23.34, 121.32, 12);
+
+  // 加入地圖比例尺 (km，呼應 HEC-RAS 專業製圖風格)
+  L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 110 }).addTo(map);
 
   // 滑鼠移動即時更新底部 TWD97 + 15m 高程 + 即時雨量 + 推估水深 HUD
   map.on('mousemove', (ev) => {
@@ -901,13 +903,13 @@ function updateHecRasLegend() {
       .map(([c, txt]) => `<div class="legend-item"><span class="leg-box" style="background:${c}"></span> ${txt}</div>`)
       .join('');
   } else {
-    titleEl.textContent = 'HEC-RAS 淹水深度 Depth (m)';
+    titleEl.textContent = 'HEC-RAS 2D 淹水深度 Depth (m)';
     itemsEl.innerHTML = [
-      ['#1e3a8a', '> 5.0 m (深水主河槽)'],
-      ['#1d4ed8', '2.0 – 5.0 m (高危洪氾)'],
-      ['#2563eb', '1.0 – 2.0 m (深淹洪氾)'],
-      ['#60a5fa', '0.5 – 1.0 m (中度漫淹)'],
-      ['#bfdbfe', '0.0 – 0.5 m (淺層漫流)'],
+      ['#000080', '> 5.0 m (深水主河槽)'],
+      ['#1d4ed8', '3.0 – 5.0 m (高危洪氾)'],
+      ['#38bdf8', '1.0 – 3.0 m (深淹洪氾)'],
+      ['#93c5fd', '0.5 – 1.0 m (中度漫淹)'],
+      ['#dbeafe', '0.0 – 0.5 m (淺層漫流)'],
     ]
       .map(([c, txt]) => `<div class="legend-item"><span class="leg-box" style="background:${c}"></span> ${txt}</div>`)
       .join('');
@@ -943,73 +945,49 @@ function renderHecRasFrame(hour) {
   for (const simData of modelList) {
     const st = simData.getStateAtHour(hour);
     const secs = st.sections;
-    const minWs = Math.min(...secs.map((s) => s.wsElev));
-    const maxWs = Math.max(...secs.map((s) => s.wsElev));
 
-    // 雙層渲染：外圈低水深洪氾漫淹帶 + 內圈高流速主槽帶 (呼應 HEC-RAS 連續場視覺)
+    // 繪製 HEC-RAS 2D 風格「5 層有機樹枝狀同心洪氾多邊形」（自動由外而內疊加，海岸線由 hualienMaskPane 精準裁切）
+    const bands = buildHecRas2DContourBands(simData, st, vizMode);
+    for (const band of bands) {
+      const poly = L.polygon(band.coords, {
+        color: band.isCore ? band.color : 'rgba(255,255,255,0.12)',
+        fillColor: band.color,
+        fillOpacity: band.opacity,
+        weight: band.isCore ? 1.0 : 0.4,
+        interactive: band.isCore,
+      });
+
+      if (band.isCore) {
+        poly.bindPopup(
+          `<div class="popup-card">
+            <h4 style="color:#38bdf8">🌊 ${simData.river.name} HEC-RAS 2D 模擬 (T+${hour.toFixed(1)}h)</h4>
+            <div class="popup-grid">
+              <span>即時流量 Q</span><strong class="mono-val">${Math.round(st.currentQ).toLocaleString()} m³/s</strong>
+              <span>最大水深 Depth</span><strong class="mono-val text-sky">${st.maxDepthM.toFixed(2)} m (±20%)</strong>
+              <span>最大流速 Velocity</span><strong class="mono-val text-orange">${st.maxVelocityMs.toFixed(2)} m/s</strong>
+              <span>溢堤河段</span><strong class="${st.overflowSegments > 0 ? 'text-red' : 'text-green'}">${st.overflowSegments} 段</strong>
+            </div>
+          </div>`
+        );
+      }
+      poly.addTo(layerGroups.hecras);
+    }
+
+    // 沿主河槽中心疊加動態水流流線粒子，清晰呈現流向與流速
     for (let i = 0; i < secs.length - 1; i++) {
+      if ((i + Math.floor(phase * 3)) % 3 !== 0) continue;
       const s0 = secs[i];
       const s1 = secs[i + 1];
-      const avgDepth = (s0.depthM + s1.depthM) / 2;
-      const avgVel = (s0.velocityMs + s1.velocityMs) / 2;
-      const avgWs = (s0.wsElev + s1.wsElev) / 2;
-
-      // 外圈洪氾區 (水深與流速較主槽緩和)
-      const outerColor = getHecRasColor(
-        vizMode,
-        { depthM: avgDepth * 0.42, velocityMs: avgVel * 0.42, wsElev: avgWs },
-        minWs,
-        maxWs
-      );
-      L.polygon(buildSegmentQuad(s0, s1, 1.0), {
-        color: outerColor,
-        fillColor: outerColor,
-        fillOpacity: 0.48,
+      const pLat = s0.lat + (s1.lat - s0.lat) * phase;
+      const pLng = s0.lng + (s1.lng - s0.lng) * phase;
+      L.circleMarker([pLat, pLng], {
+        radius: s0.velocityMs >= 1.8 ? 2.8 : 2.0,
+        color: '#ffffff',
+        fillColor: vizMode === 'velocity' ? '#fef08a' : '#e0f2fe',
+        fillOpacity: 0.9,
         weight: 0.5,
         interactive: false,
       }).addTo(layerGroups.hecras);
-
-      // 內圈主河槽核心 (高水深、高流速)
-      const innerColor = getHecRasColor(
-        vizMode,
-        { depthM: avgDepth, velocityMs: avgVel, wsElev: avgWs },
-        minWs,
-        maxWs
-      );
-      L.polygon(buildSegmentQuad(s0, s1, 0.42), {
-        color: innerColor,
-        fillColor: innerColor,
-        fillOpacity: 0.78,
-        weight: 0.8,
-      })
-        .bindPopup(
-          `<div class="popup-card">
-            <h4 style="color:#38bdf8">🌊 ${simData.river.name} 里程 ${s0.chainageKm} km (T+${hour.toFixed(1)}h)</h4>
-            <div class="popup-grid">
-              <span>即時流量 Q</span><strong class="mono-val">${s0.localQ} m³/s</strong>
-              <span>水深 Depth</span><strong class="mono-val text-sky">${s0.depthM} m</strong>
-              <span>流速 Velocity</span><strong class="mono-val text-orange">${s0.velocityMs} m/s</strong>
-              <span>水面高程 W.S.</span><strong class="mono-val">${s0.wsElev} m (床高 ${s0.bedElev} m)</strong>
-              <span>溢堤狀態</span><strong class="${s0.overbankM > 0.05 ? 'text-red' : 'text-green'}">${s0.overbankM > 0.05 ? `溢堤 +${s0.overbankM} m` : '堤防安全內'}</strong>
-            </div>
-          </div>`
-        )
-        .addTo(layerGroups.hecras);
-
-      // 動態流向流動標記 (模擬水流由上游奔流至出海口)
-      if ((i + Math.floor(phase * 3)) % 3 === 0) {
-        const t = phase;
-        const pLat = s0.lat + (s1.lat - s0.lat) * t;
-        const pLng = s0.lng + (s1.lng - s0.lng) * t;
-        L.circleMarker([pLat, pLng], {
-          radius: avgVel >= 1.5 ? 3.2 : 2.3,
-          color: '#ffffff',
-          fillColor: vizMode === 'velocity' ? '#fef08a' : '#e0f2fe',
-          fillOpacity: 0.88,
-          weight: 0.6,
-          interactive: false,
-        }).addTo(layerGroups.hecras);
-      }
     }
   }
 
